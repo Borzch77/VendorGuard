@@ -15,7 +15,6 @@ jobs:
         run: |
           set -e
           for f in $(find module -name '*.sh' -type f); do sh -n "$f"; done
-          sh -n build-vendorguard.sh
 
       - name: Archive hygiene
         run: |

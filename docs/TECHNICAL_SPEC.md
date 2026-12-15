@@ -270,16 +270,3 @@ META|...|PARTIAL|ok=<n>|unsupported=<n>|fail=<n>|missing=<n>
 8. Полный откат при выключении, удалении и через watchdog.
 9. Сохранение pre-disabled пакетов и исходных AppOps.
 10. WebUI на русском с пояснениями вместо технического жаргона.
-
-## 4. Проверка после установки
-
-```sh
-su -c 'sh /data/adb/modules/vendorguard/scripts/webapi.sh health'
-su -c 'head -1 /data/adb/modules/vendorguard/state/health.tsv'
-su -c 'sh /data/adb/modules/vendorguard/scripts/webapi.sh monitorstart 20'
-su -c 'sh /data/adb/modules/vendorguard/scripts/webapi.sh monitorstate'
-su -c 'cat /data/adb/modules/vendorguard/state/monitor.txt'
-```
-
-Ожидаемо: health `PARTIAL` или `OK` с `fail=0`; монитор `RUN` → `DONE`;
-у отключённых пакетов трафик/CPU = 0 и нет процессов.
