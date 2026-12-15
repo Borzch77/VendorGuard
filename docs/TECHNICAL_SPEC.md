@@ -248,7 +248,7 @@ CPU и глобальные DNS. Маркер `monitor.running` старше 120
 ### 2.11 Текущее состояние v3.0 (пример)
 
 ```
-META|...|PARTIAL|ok=46|unsupported=8|fail=0|missing=0
+META|...|PARTIAL|ok=<n>|unsupported=<n>|fail=<n>|missing=<n>
 ```
 
 - 46 патчей подтверждены, 8 network-патчей ограничены (UID 1000), ошибок нет,
