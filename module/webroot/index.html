@@ -278,7 +278,7 @@ const PRESET_NOTES = {
   telemetry:'Блокируется только выход телеметрии в сеть и фоновые разрешения. Приложения и их компоненты остаются включёнными.',
   optimal:'Служебные пакеты, OOBE, отзывы, переводчик, TGPA, облако/бэкап и AI отключены. Smart Panel остаётся, но без Ask AI, Game Mode, перевода и Turbo; у PeekProof отключён repair/cloud. Экономия и поворот работают. Рекомендуется.',
   maximal:'Всё из «Оптимальной» плюс полное отключение Smart Panel, жестов, PeekProof, трансляции и Palm Store. Экономия энергии и поворот сохраняются. У Phone Master отключены только реклама, аналитика, пуш и автоочистка; автозапуск и белый список работают.',
-  extreme:'Внимание: все вендорские пакеты отключены полностью, кроме Phone Master. У него остаются автозапуск и белый список, отключены только реклама, аналитика, пуш и автоочистка. Настройки экономии энергии недоступны, поворот экрана не запоминается.',
+  extreme:'Внимание: вендорские пакеты отключены полностью, кроме Phone Master и защищённых scorpio / palm.id / palm.find; апдейтеры управляются отдельным переключателем. У Phone Master остаются автозапуск и белый список, отключены только реклама, аналитика, пуш и автоочистка. Настройки экономии энергии недоступны, поворот экрана не запоминается.',
   custom:'Набор настроек изменён вручную и не совпадает ни с одним режимом.'
 };
 
@@ -314,7 +314,8 @@ const PRESET_CONFIRM = {
     '<span class="warnTxt">Экономия энергии и поворот экрана при этом сохраняются.</span>'},
   extreme:{ok:'Блокировать всё',text:
     'Режим <b>«Экстремальная»</b> отключит <b>все вендорские пакеты</b>, '+
-    'кроме Phone Master.<br><br>'+
+    'кроме Phone Master; защищённые scorpio / palm.id / palm.find не замораживаются, '+
+    'а апдейтеры управляются отдельным переключателем.<br><br>'+
     '<b>Перестанут работать:</b><br>'+
     '• экономия энергии и супер-экономия<br>'+
     '• сохранение поворота экрана<br>'+
@@ -329,6 +330,7 @@ const PRESET_CONFIRM = {
 };
 const SELECTIVE = {
   'com.transsion.batterylab': {keep:'экономия энергии, плитка «Ультра-экономия», экраны батареи', off:'облачный приёмник SmartPowerCloudControlReceiver', comps:true},
+  'com.transsion.phonemaster': {keep:'автозапуск и белый список памяти, Smart Panel, поворот, батарея, жесты, трансляция, Palm Store', off:'реклама, аналитика, Firebase, push, автоочистка, health-scan и рекомендации', comps:true},
   'com.transsion.smartpanel': {keep:'Smart Panel (боковая панель)', off:'Ask AI, Game Mode, перевод, Turbo/videocall', comps:true},
   'com.transsion.microintelligence': {keep:'жесты: FlipMute, LiftWakeUp, MusicGesture, CaptureScreen, CallGesture', off:'телеметрия — на уровне доменов'},
   'com.transsion.iotservice': {keep:'Welink/PC: AirTransfer, NFC, передача файлов', off:'телеметрия — на уровне доменов'},
@@ -450,7 +452,7 @@ let S = {
   pre_disabled: new Set(),
   updateBlock: false,
   preset: 'custom',
-  selectiveOn: new Set(),
+  selectiveOn: new Set(), selective: {},
   health: [],
   healthMeta: null,
   monitor: '',
@@ -516,7 +518,7 @@ function parseStatus(text){
   const st={
     module:'enabled', pending:false, config:{}, applied:new Set(),
     uid:{}, uidinfo:{}, installed:{}, missing:new Set(), pre_disabled:new Set(),
-    updateBlock:false, preset:'custom', selectiveOn:new Set(),
+    updateBlock:false, preset:'custom', selectiveOn:new Set(), selective:{},
     health:[], healthMeta:null, monitor:'', log:''
   };
   st.module = (sec.module||['enabled'])[0].trim() || 'enabled';
@@ -532,6 +534,10 @@ function parseStatus(text){
   (sec.pre_disabled||[]).forEach(l=>{ const t=l.trim(); if(t) st.pre_disabled.add(t); });
   st.updateBlock = (sec.update_block||['0'])[0].trim() === '1';
   st.preset = (sec.preset||['custom'])[0].trim() || 'custom';
+  (sec.selective||[]).forEach(l=>{
+    const a=l.split('|');
+    if(a.length>=3 && a[0] && a[0][0]!=='#') st.selective[a[0]]={keep:a[1],comps:!!(a[2] && a[2]!=='-'),off:'перечисленные в профиле компоненты'};
+  });
   (sec.selective_on||[]).forEach(l=>{ const t=l.trim(); if(t) st.selectiveOn.add(t); });
   (sec.health||[]).forEach(l=>{
     const t=l.trim(); if(!t) return;
@@ -694,8 +700,9 @@ function card(c){
   const cfg=S.config[c.id]||{freeze:'0',network:'0',appops:'0',stub:'0'};
   const installed=S.installed[c.id]!==false;
   const preDisabled=S.pre_disabled.has(c.id);
-  const sel=SELECTIVE[c.id];
-  const selOn=!!(sel && S.selectiveOn.has(c.id));
+  const hasSel=!!(S.selective[c.id]||SELECTIVE[c.id]);
+  const sel=hasSel?Object.assign({},S.selective[c.id]||{},SELECTIVE[c.id]||{}):null;
+  const selOn=S.selectiveOn.has(c.id);
   const isUpd=UPD_PKGS.has(c.id);
   const pendingCount = PATCHES.filter(p => pendingActions.has(c.id+'|'+p.k)).length;
   const hrows=S.health.filter(h=>h.pkg===c.id);
@@ -709,8 +716,8 @@ function card(c){
   else if(S.module==='disabled'){ ico='warn'; icoTitle='Модуль выключен'; }
   else if(isUpd){ ico=S.updateBlock?'ok':'warn'; icoTitle=S.updateBlock?'Обновления заблокированы':'Обновления не блокируются'; }
   else if(preDisabled){ ico='ok'; icoTitle='Отключён до установки модуля — состояние сохранено'; }
-  else if(sel && cfgOn===0 && selOn){ ico='ok'; icoTitle='Точечная блокировка включена'; }
-  else if(sel && cfgOn===0){ ico='warn'; icoTitle='Блокировки не включены'; }
+  else if(cfgOn===0 && selOn){ ico='ok'; icoTitle='Точечная блокировка включена'; }
+  else if(hasSel && cfgOn===0){ ico='warn'; icoTitle='Блокировки не включены'; }
   else if(cfgOn>0 && appliedNow===0){ ico='warn'; icoTitle='Включено, но ещё не применено — нажмите «Применить всё»'; }
   else if(cfgOn===0){ ico='warn'; icoTitle='Блокировки для приложения не включены'; }
   else if(hrows.some(h=>h.status==='UNSUPPORTED')){ ico='ok'; icoTitle='Всё в порядке. Часть ограничена системой — это норма'; }
@@ -784,7 +791,7 @@ function card(c){
   });
   el.appendChild(pw);
 
-  if(sel && sel.comps && !isUpd && installed && !preDisabled && S.module!=='disabled'){
+  if(hasSel && sel.comps && !isUpd && installed && !preDisabled && S.module!=='disabled'){
     const sb=document.createElement('button');
     sb.className='btn selbtn'+(selOn?' danger':'');
     sb.textContent=selOn?'Выключить точечную блокировку':'Включить точечную блокировку';
@@ -824,6 +831,7 @@ function stateNote(c,cfg,sel,installed,preDisabled,selOn){
     : '<b>Обновления не блокируются.</b> Управляется переключателем «Блокировать обновления системы».';
   if(preDisabled) return '<b>Отключён до установки модуля.</b> Модуль не менял его состояние.';
   if(!on.length){
+    if(selOn && !sel) return '<b>Точечная блокировка включена.</b> Профиль активен; описание профиля не найдено.';
     if(sel && selOn && sel.comps) return '<b>Точечная блокировка включена.</b> Оставлено рабочим: '+sel.keep+'.<br><b>Отключено:</b> '+sel.off+'.';
     if(sel && selOn) return '<b>Точечная блокировка включена.</b> Оставлено рабочим: '+sel.keep+'.<br>Внутри пакета отключать нечего — телеметрия режется на уровне доменов.';
     if(sel && sel.comps) return '<b>Ничего не заблокировано.</b> Приложение работает без ограничений. Можно включить точечную блокировку.';
@@ -900,7 +908,7 @@ async function startJob(parts){
 }
 async function waitJob(timeout){
   const t0=Date.now();
-  while(Date.now()-t0<(timeout||180000)){
+  while(Date.now()-t0<(timeout||320000)){
     await new Promise(res=>setTimeout(res,600));
     const r=await exec("sh "+esc(MOD+'/scripts/webapi.sh')+" jobstate");
     const v=r.stdout||'';
@@ -925,6 +933,11 @@ async function runJob(parts,busyText){
 async function doHealth(){
   const res=await runJob(['health'],'Проверяю блокировки…');
   if(!res) return;
+  if(res.rc!==0 || res.out.indexOf('OK')<0){
+    toast('Проверка не выполнена: '+(res.out.trim()||('код '+res.rc)));
+    await refresh();
+    return;
+  }
   await refresh();
   const m=S.healthMeta;
   if(!m){ toast('Проверка не завершилась, попробуйте ещё раз'); return; }
