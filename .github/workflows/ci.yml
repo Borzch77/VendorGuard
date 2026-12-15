@@ -23,6 +23,26 @@ jobs:
           unzip -l "$zip" | grep -q 'state/' && { echo "ERROR: state/ inside archive"; exit 1; } || true
           unzip -l "$zip" | grep -q 'module.log' && { echo "ERROR: module.log inside archive"; exit 1; } || true
           unzip -l "$zip" | grep -q 'module.prop' || { echo "ERROR: module.prop missing"; exit 1; }
+          for part in system vendor product system_ext odm; do
+            if unzip -Z1 "$zip" | grep -Eq "^${part}(/|$)"; then
+              echo "ERROR: ${part}/ at archive root"
+              exit 1
+            fi
+          done
+          unzip -p "$zip" module.prop | grep -qx 'version=v4.2' || { echo "ERROR: version=v4.2 missing in module.prop"; exit 1; }
+          unzip -p "$zip" module.prop | grep -qx 'versionCode=411' || { echo "ERROR: versionCode=411 missing in module.prop"; exit 1; }
 
       - name: Checksum
         run: sha256sum -c SHA256SUMS
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Inline JavaScript syntax
+        run: |
+          set -e
+          js=$(mktemp --suffix=.js)
+          awk '/<script>/{f=1;next}/<\/script>/{f=0}f' module/webroot/index.html > "$js"
+          node --check "$js"
