@@ -1,0 +1,6 @@
+id=vendorguard
+name=Vendor Guard
+version=v4.1
+versionCode=410
+author=OpenCode
+description=Блокировка телеметрии/облака/безопасности вендора. UID-guard, проверка наличия пакетов, health-check после загрузки, ручной монитор, UI-настройка обновлений. WebUI в Manager.

@@ -1,0 +1,1044 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vendor Guard</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg2:#121922; --card:#161f2a; --card2:#1b2634;
+    --line:#263444; --txt:#e8f0f7; --muted:#91a3b6;
+    --green:#35d39a; --red:#ff6b6b; --amber:#ffc857; --blue:#5aa9ff;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:linear-gradient(160deg,var(--bg),var(--bg2));color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif;font-size:15px}
+  body{padding:18px 14px 40px;-webkit-tap-highlight-color:transparent}
+  .app{max-width:980px;margin:0 auto}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+  .logo{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:26px;
+    background:linear-gradient(145deg,#1f6f5c,#123b47);box-shadow:var(--shadow);border:1px solid #2c5c55}
+  h1{font-size:21px;margin:0;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:13px;margin-top:3px}
+  .spacer{flex:1}
+  .master{display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);
+    padding:9px 13px;border-radius:14px;box-shadow:var(--shadow);font-size:13px}
+  .sw{position:relative;width:46px;height:26px;background:#3a4756;border-radius:20px;transition:.2s;cursor:pointer;flex:none}
+  .sw:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+    background:#fff;transition:.2s;box-shadow:0 2px 5px rgba(0,0,0,.4)}
+  .sw.on{background:linear-gradient(90deg,#1f9e73,var(--green))}
+  .sw.on:after{transform:translateX(20px)}
+  .banner{display:none;align-items:center;gap:12px;background:linear-gradient(90deg,#4a3410,#2a2114);
+    border:1px solid #7a5a22;color:#ffe2a8;padding:12px 16px;border-radius:14px;margin-bottom:14px}
+  .banner.show{display:flex}
+  .banner b{font-size:14px}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid #3b82f6;border-top-color:transparent;border-radius:50%;animation:vgspin .8s linear infinite;flex:none}
+  .btn{border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:11px;
+    padding:9px 14px;font-size:13px;cursor:pointer;transition:.15s;white-space:nowrap}
+  .btn:hover{border-color:#3c5d77;background:#213044}
+  .btn:active{transform:scale(0.98)}
+  .btn.primary{background:linear-gradient(90deg,#1f9e73,#2fbf8c);border-color:transparent;color:#06251b;font-weight:700}
+  .btn.danger{background:#3a1f24;border-color:#6b3038;color:#ffb3b3}
+  .toolbar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;background:var(--card);border:1px solid var(--line);
+    padding:12px;border-radius:16px;box-shadow:var(--shadow);margin-bottom:16px}
+  input[type=text],select{background:#0e151d;border:1px solid var(--line);color:var(--txt);border-radius:10px;
+    padding:9px 11px;font-size:13px;outline:none;min-width:150px}
+  input[type=text]:focus,select:focus{border-color:var(--blue)}
+  .group{margin-bottom:22px}
+  .group>h2{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;margin:0 0 10px 4px;font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+  .card{background:linear-gradient(160deg,var(--card),var(--card2));border:1px solid var(--line);
+    border-radius:16px;padding:14px;box-shadow:var(--shadow)}
+  .card .top{display:flex;align-items:flex-start;gap:10px;margin-bottom:9px;cursor:pointer;user-select:none}
+  .card .chev{margin-left:auto;color:var(--muted);font-size:12px;transition:transform .18s;flex:none;padding-top:3px}
+  .card.open .chev{transform:rotate(90deg)}
+  .card:not(.open) .top{margin-bottom:0}
+  .card:not(.open) .desc,.card:not(.open) .meta,.card:not(.open) .patches{display:none}
+  .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:80;align-items:center;justify-content:center;padding:20px}
+  .modal.show{display:flex}
+  .modalBox{background:#121a24;border:1px solid var(--line);border-radius:16px;padding:18px;max-width:420px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  .modalText{font-size:13px;line-height:1.5;color:#cfdae6;margin-bottom:16px;white-space:pre-line}
+  .modalBtns{display:flex;gap:8px;justify-content:flex-end}
+  .dot{width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center}
+  .dot.ok{color:var(--green);font-size:16px;font-weight:800;line-height:1}
+  .dot.warn,.dot.bad{width:10px;height:10px;margin:4px 3px 0 3px;border-radius:50%}
+  .dot.warn{background:var(--amber)} .dot.bad{background:var(--red)}
+  .legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:0 0 12px 2px}
+  .legend .dot.warn,.legend .dot.bad{margin:0}
+  .name{font-weight:700;font-size:15px;line-height:1.25}
+  .pkg{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all}
+  .desc{font-size:12.5px;color:#b6c5d3;line-height:1.45;margin:6px 0 11px}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px}
+  .tag{font-size:10.5px;color:var(--muted);background:#0e151d;border:1px solid var(--line);
+    padding:3px 7px;border-radius:20px}
+  .tag.uid{color:#9fd0ff} .tag.missing{color:#ff9d9d;border-color:#5b3035}
+  .tag.applied{color:var(--green);border-color:#245c48}
+  .tag.pre_disabled{color:var(--amber);border-color:#7a5a22}
+  .aggr{width:100%;border:0;border-radius:16px;padding:16px;font-size:16px;font-weight:800;color:#fff;
+    background:linear-gradient(135deg,#b3261e,#ff7043);box-shadow:0 12px 28px rgba(179,38,30,.35);
+    cursor:pointer;margin:2px 0 8px;letter-spacing:.2px}
+  .aggr:active{transform:scale(.99)}
+  .aggr.on{background:linear-gradient(135deg,#7a1f1a,#c2410c)}
+  .aggrNote{font-size:11.5px;color:var(--muted);margin:0 2px 14px;line-height:1.4}
+  .selnote{background:#1a1408;border:1px solid #6b4e1c;border-radius:12px;padding:9px 11px;margin:0 0 11px;
+    font-size:11.5px;line-height:1.5;color:#ffe2a8}
+  .selnote b{color:var(--amber)}
+  .warnTxt{color:var(--amber);font-weight:800}
+  .modalText.html{white-space:normal}
+  .pageview{display:none;position:fixed;inset:0;z-index:70;overflow:auto;
+    background:linear-gradient(160deg,var(--bg),var(--bg2));padding:18px 14px 40px}
+  .pageview.show{display:block}
+  .pagehead{display:flex;align-items:center;gap:12px;max-width:980px;margin:0 auto 16px}
+  .pagehead h2{font-size:18px;margin:0}
+  .pagewrap{max-width:980px;margin:0 auto}
+  .logtitle{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:16px 0 6px}
+  .presetBox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:0 0 14px;box-shadow:var(--shadow)}
+  .presetTitle{font-size:13px;font-weight:700;margin-bottom:9px}
+  .presets{display:flex;flex-wrap:wrap;gap:7px}
+  .presetBtn{border:1px solid var(--line);background:#101823;color:var(--muted);border-radius:11px;padding:8px 12px;font-size:12px;cursor:pointer;transition:.15s}
+  .presetBtn:hover{border-color:#3c5d77}
+  .presetBtn.on{background:#123528;border-color:#2b7a5d;color:#d9ffee;font-weight:700}
+  .presetBtn[data-p=custom]{opacity:.75;cursor:default}
+  .presetNote{font-size:11.5px;color:var(--muted);margin-top:9px;line-height:1.45}
+  .presetNote.warn{color:var(--amber);font-weight:700}
+  .selbtn{width:100%;margin-top:9px}
+  .card:not(.open) .selnote{display:none}
+  .patches{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .patch{display:flex;align-items:center;gap:7px;text-align:left;background:#101823;border:1px solid var(--line);
+    color:var(--muted);border-radius:11px;padding:8px 9px;cursor:pointer;transition:.1s;font-size:12px}
+  .patch:hover{border-color:#3c5d77}
+  .patch.on{background:#123528;border-color:#2b7a5d;color:#d9ffee}
+  .patch:disabled{opacity:.35;cursor:not-allowed}
+  .patch .ico{font-size:15px}
+  .patch .small{display:block;font-size:10px;opacity:.65;margin-top:1px}
+  .patch b{font-weight:600}
+  .patch.pending{outline:2px solid var(--amber);outline-offset:1px}
+  .logbox{display:none;background:#0a1017;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+  .logbox.show{display:block}
+  pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:11px;color:#a9bccd;max-height:260px;overflow:auto}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(30px);opacity:0;
+    background:#e8f0f7;color:#0b0f14;padding:11px 17px;border-radius:12px;font-size:13px;font-weight:600;
+    box-shadow:var(--shadow);transition:.25s;pointer-events:none;z-index:99;max-width:90vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .empty{color:var(--muted);text-align:center;padding:40px 0}
+  .skeleton{background:linear-gradient(90deg,var(--card),var(--card2),var(--card));background-size:200% 100%;animation:shimmer 1.2s infinite;border-radius:16px;padding:14px}
+  @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .skeleton-line{height:14px;background:#0e151d;border-radius:4px;margin:8px 0}
+  .skeleton-line.short{width:60%}
+  .skeleton-line.med{width:80%}
+  .settings{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 12px;margin-bottom:16px;box-shadow:var(--shadow)}
+  .setrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .setrow:last-child{border-bottom:0}
+  .setrow b{font-size:13.5px}
+  .healthlist{display:none;padding:6px 0 10px;font-size:11.5px;color:var(--muted);line-height:1.45}
+  .healthlist.show{display:block}
+  .hrow{display:flex;gap:6px;align-items:baseline;padding:2px 0}
+  .limits{margin:2px 0 10px;font-size:11.5px;color:var(--muted)}
+  .limits summary{cursor:pointer;color:#8aa0b4;padding:2px 0}
+  .limits .hrow .st{color:var(--amber)}
+  .monitor{display:none;margin:4px 0 10px;background:#0a1017;border:1px solid var(--line);border-radius:12px;padding:10px;max-height:280px;overflow:auto;font-size:11px;color:#a9bccd;white-space:pre-wrap}
+  .monitor.show{display:block}
+  .monitor.busy::after{content:'';display:inline-block;width:11px;height:11px;margin-left:8px;border:2px solid #3b82f6;border-top-color:transparent;border-radius:50%;animation:vgspin .8s linear infinite;vertical-align:-1px}
+  @keyframes vgspin{to{transform:rotate(360deg)}}
+  .hrow .st{font-weight:700;flex:none}
+  .st.OK{color:var(--green)} .st.FAIL{color:var(--red)} .st.UNSUPPORTED,.st.MISSING{color:var(--amber)}
+  .tag.shared{color:var(--amber);border-color:#7a5a22}
+  @media(max-width:520px){.grid{grid-template-columns:1fr}h1{font-size:18px}.master{font-size:12px;padding:7px 10px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">🛡️</div>
+    <div>
+      <h1>Vendor Guard</h1>
+      <div class="sub">Контроль вендорских пакетов · KernelSU WebUI</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="master">
+      <span id="moduleLabel">модуль</span>
+      <div class="sw on" id="moduleSwitch"></div>
+    </div>
+  </header>
+
+  <div class="banner" id="pending">
+    <b>⏳ Есть изменения, требующие перезагрузки</b>
+    <div class="spacer"></div>
+    <button class="btn primary" id="rebootBtn">Перезагрузить</button>
+  </div>
+
+  <div class="banner" id="busyBanner">
+    <span class="spinner"></span>
+    <b id="busyText">Выполняется…</b>
+    <div class="spacer"></div>
+  </div>
+
+  <div class="legend">
+    <span class="dot ok">✓</span> всё в порядке
+    <span style="width:10px"></span>
+    <span class="dot warn"></span> требует внимания
+    <span style="width:10px"></span>
+    <span class="dot bad"></span> ошибка
+  </div>
+
+  <div class="banner" id="missingBanner">
+    <b id="missingText">Не найдены пакеты</b>
+  </div>
+
+  <div class="presetBox">
+    <div class="presetTitle">Режим блокировки</div>
+    <div class="presets" id="presets">
+      <button class="presetBtn" data-p="telemetry">Только телеметрия</button>
+      <button class="presetBtn" data-p="optimal">Оптимальная</button>
+      <button class="presetBtn" data-p="maximal">Максимальная</button>
+      <button class="presetBtn" data-p="extreme">Экстремальная</button>
+      <button class="presetBtn" data-p="custom">Пользовательская</button>
+    </div>
+    <div class="presetNote" id="presetNote"></div>
+  </div>
+
+  <div class="settings">
+    <div class="setrow">
+      <div><b>Блокировать обновления системы</b>
+        <div class="sub">OTA и вендорские APK · не путать с обновлением самого модуля</div></div>
+      <div class="spacer"></div>
+      <div class="sw" id="updSwitch"></div>
+    </div>
+    <div class="setrow">
+      <div><b>Проверка блокировки</b>
+        <div class="sub" id="healthLabel">ещё не выполнялась</div></div>
+      <div class="spacer"></div>
+      <button class="btn" id="healthBtn">Проверить</button>
+    </div>
+    <div class="healthlist" id="healthList"></div>
+    <details class="limits" id="limitsBox">
+      <summary id="limitsSummary">Ограничения системы</summary>
+      <div class="healthlist" id="limitsList"></div>
+    </details>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="🔍 Поиск по пакету или названию">
+    <select id="groupSel"><option value="">Все группы</option></select>
+    <div class="spacer"></div>
+    <button class="btn" id="refreshBtn">Обновить</button>
+    <button class="btn" id="applyBtn">Применить всё</button>
+    <button class="btn danger" id="revertBtn">Откатить всё</button>
+    <button class="btn" id="monitorPageBtn">Мониторинг</button>
+  </div>
+
+  <div id="groups"></div>
+</div>
+
+<div class="pageview" id="monitorPage">
+  <div class="pagehead">
+    <button class="btn" id="monitorBack">← Назад</button>
+    <h2>Мониторинг соединений</h2>
+  </div>
+  <div class="pagewrap">
+    <div class="settings">
+      <div class="setrow">
+        <div><b>Монитор соединений</b>
+          <div class="sub">20 секунд: трафик, отклонённые попытки, DNS</div></div>
+        <div class="spacer"></div>
+        <button class="btn" id="monitorBtn">Запустить 20 с</button>
+      </div>
+      <pre class="monitor" id="monitorText"></pre>
+    </div>
+    <div class="logtitle">Лог модуля</div>
+    <div class="logbox show" id="logbox"><pre id="logtext"></pre></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div class="modal" id="confirmModal">
+  <div class="modalBox">
+    <div class="modalText" id="confirmText"></div>
+    <div class="modalBtns">
+      <button class="btn" id="confirmNo">Отмена</button>
+      <button class="btn primary" id="confirmYes">Подтвердить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const MOD = '/data/adb/modules/vendorguard';
+
+const PATCHES = [
+  {k:'freeze',  i:'❄️', label:'Отключить', hint:'приложение не запускается · сразу'},
+  {k:'network', i:'🌐', label:'Без интернета', hint:'запретить все соединения · сразу'},
+  {k:'appops',  i:'⚙️', label:'Без фона', hint:'запретить фон/уведомления · сразу'},
+  {k:'stub',    i:'🧱', label:'Подмена APK', hint:'вместо приложения пустышка · после перезагрузки · риск'}
+];
+
+const UPD_PKGS = new Set(['com.transsion.systemupdate','com.transsion.plat.appupdate']);
+
+const PRESET_NOTES = {
+  telemetry:'Блокируется только выход телеметрии в сеть и фоновые разрешения. Приложения и их компоненты остаются включёнными.',
+  optimal:'Служебные пакеты, OOBE, отзывы, переводчик, TGPA, облако/бэкап и AI отключены. Smart Panel остаётся, но без Ask AI, Game Mode, перевода и Turbo; у PeekProof отключён repair/cloud. Экономия и поворот работают. Рекомендуется.',
+  maximal:'Всё из «Оптимальной» плюс полное отключение Smart Panel, жестов, PeekProof, трансляции и Palm Store. Экономия энергии и поворот сохраняются. У Phone Master отключены только реклама, аналитика, пуш и автоочистка; автозапуск и белый список работают.',
+  extreme:'Внимание: все вендорские пакеты отключены полностью, кроме Phone Master. У него остаются автозапуск и белый список, отключены только реклама, аналитика, пуш и автоочистка. Настройки экономии энергии недоступны, поворот экрана не запоминается.',
+  custom:'Набор настроек изменён вручную и не совпадает ни с одним режимом.'
+};
+
+const PRESET_CONFIRM = {
+  telemetry:{ok:'Включить',text:
+    'Режим <b>«Только телеметрия»</b>.<br><br>'+
+    'Все вендорские приложения останутся включёнными и рабочими.<br>'+
+    'Будет отключён только их доступ в сеть и фоновые разрешения.<br>'+
+    'Точечные компоненты (Ask AI, Game Mode и т.п.) не отключаются.<br><br>'+
+    'Самый мягкий вариант: функции приложений сохраняются. Пакеты, отключённые '+
+    'до установки модуля, останутся отключёнными.'},
+  optimal:{ok:'Включить',text:
+    'Режим <b>«Оптимальная»</b> (рекомендуется).<br><br>'+
+    '<b>Отключаются полностью:</b> поиск изображений, мастер первичной настройки, '+
+    'отзывы и опросы, языковой помощник, игровое ускорение TGPA, облако/бэкап Palm '+
+    '(account.palm.tech, oscloud.palm.tech), kolun.aiservice и служебная телеметрия.<br><br>'+
+    '<b>У Smart Panel отключаются:</b> Ask AI, Game Mode, перевод, Turbo/videocall '+
+    '(сама панель остаётся).<br>'+
+    '<b>У PeekProof отключается:</b> repair/cloud, TPMS (сам PeekProof остаётся).<br><br>'+
+    '<b>Работают:</b> экономия энергии, поворот экрана, Smart Panel, жесты, '+
+    'трансляция, передача файлов, Palm Store.'},
+  maximal:{ok:'Включить',text:
+    'Режим <b>«Максимальная»</b>.<br><br>'+
+    'Всё из «Оптимальной», плюс <b>полностью отключаются</b>:<br>'+
+    '• Smart Panel<br>'+
+    '• жесты (microintelligence)<br>'+
+    '• PeekProof и privacy (zahooc)<br>'+
+    '• трансляция/зеркалирование (ConnectX)<br>'+
+    '• Palm Store<br>'+
+    '• игровое ускорение TGPA<br><br>'+
+    '<b>Phone Master остаётся включённым:</b> отключаются только реклама, '+
+    'аналитика, пуш и автоочистка; автозапуск и белый список работают.<br><br>'+
+    '<span class="warnTxt">Экономия энергии и поворот экрана при этом сохраняются.</span>'},
+  extreme:{ok:'Блокировать всё',text:
+    'Режим <b>«Экстремальная»</b> отключит <b>все вендорские пакеты</b>, '+
+    'кроме Phone Master.<br><br>'+
+    '<b>Перестанут работать:</b><br>'+
+    '• экономия энергии и супер-экономия<br>'+
+    '• сохранение поворота экрана<br>'+
+    '• Smart Panel и Game Mode<br>'+
+    '• жесты (flip mute, подъём, музыка)<br>'+
+    '• трансляция и зеркалирование<br>'+
+    '• Palm Store, облачный бэкап, переводчик, AI<br><br>'+
+    '<b>Продолжат работать:</b> автозапуск и белый список Phone Master '+
+    '(реклама, аналитика, пуш и автоочистка отключены).<br><br>'+
+    '<span class="warnTxt">Внимание: пропадут настройки экономии энергии и перестанет запоминаться поворот экрана.</span><br><br>'+
+    'Вернуться можно режимом «Оптимальная».'}
+};
+const SELECTIVE = {
+  'com.transsion.batterylab': {keep:'экономия энергии, плитка «Ультра-экономия», экраны батареи', off:'облачный приёмник SmartPowerCloudControlReceiver', comps:true},
+  'com.transsion.smartpanel': {keep:'Smart Panel (боковая панель)', off:'Ask AI, Game Mode, перевод, Turbo/videocall', comps:true},
+  'com.transsion.microintelligence': {keep:'жесты: FlipMute, LiftWakeUp, MusicGesture, CaptureScreen, CallGesture', off:'телеметрия — на уровне доменов'},
+  'com.transsion.iotservice': {keep:'Welink/PC: AirTransfer, NFC, передача файлов', off:'телеметрия — на уровне доменов'},
+  'com.transsion.connectx.mirror.source': {keep:'трансляция и зеркалирование экрана', off:'телеметрия — на уровне доменов'},
+  'com.transsion.zahooc': {keep:'PeekProof, privacy', off:'repair/cloud, TPMS', comps:true},
+  'com.palmteam.imagesearch': {keep:'визуальный поиск изображений', off:'телеметрия — на уровне доменов'},
+  'com.transsion.mol': {keep:'переводчик, языковой помощник, плитка', off:'CollectReceiver (сбор данных)', comps:true},
+  'com.transsnet.store': {keep:'Palm Store, установка приложений', off:'телеметрия — на уровне доменов'},
+  'com.transsion.cloudserver': {keep:'облачный бэкап Palm', off:'телеметрия — на уровне доменов'},
+  'com.transsion.kolun.aiservice': {keep:'AI-сервис и языковые настройки', off:'телеметрия — на уровне доменов'},
+  'com.transsion.overlaysuw': {keep:'мастер первичной настройки (OOBE)', off:'телеметрия — на уровне доменов'},
+  'com.transsion.nephilim': {keep:'игровое ускорение TGPA', off:'телеметрия — на уровне доменов'},
+  'com.idea.questionnaire': {keep:'отзывы и опросы', off:'телеметрия — на уровне доменов'}
+};
+
+const CATALOG = [
+  {id:'com.scorpio.securitycom', n:'SecurityCom (scorpio)', g:'Связка SecurityCom', risk:'high',
+   d:'Device-admin, KeepAliveService, приём secret-code и самообновление. Защищён хуком в PackageManagerService — pm disable не работает. Связан с Hoffnung и OOBE через SecurityComAccessManager.',
+   p:{freeze:0,network:1,appops:1,stub:1}},
+  {id:'tech.palm.id', n:'Palm ID', g:'Связка SecurityCom', risk:'high',
+   d:'Protected package: через API не отключается, только сеть/AppOps/болванка.',
+   p:{freeze:0,network:1,appops:1,stub:1}},
+  {id:'tech.palm.find', n:'Palm Find', g:'Связка SecurityCom', risk:'high',
+   d:'Protected package. Удалённый поиск устройства, тянется к cloud/palm доменам.',
+   p:{freeze:0,network:1,appops:1,stub:1}},
+  {id:'com.transsion.overlaysuw', n:'OOBE / SecurityCom check', g:'Связка SecurityCom', risk:'med',
+   d:'В APK есть SecurityComCheckingActivity и вызовы com.scorpio.securitycom. Проверяет состояние связки.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.hoffnung', n:'Hoffnung (TPMS)', g:'Связка SecurityCom', risk:'high',
+   d:'Главный источник телеметрии Transsion. В classes.dex найден SecurityComAccessManager + хосты shalltry/twibida.',
+   p:{freeze:1,network:1,appops:1,stub:1}},
+
+  {id:'com.transsion.smartpanel', n:'Smart Panel', g:'Телеметрия и реклама', risk:'high',
+   d:'api.twibida.com, 17 с CPU и 13 alarm в аудите. Фоновые отчёты и виджеты.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.batterylab', n:'Battery Lab', g:'Телеметрия и реклама', risk:'high',
+   d:'api.twibida.com, фоновая диагностика батареи и отчёты.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.microintelligence', n:'Micro Intelligence', g:'Телеметрия и реклама', risk:'high',
+   d:'api.twibida.com, 3 jobs, постоянный logcat-спам и AI-телеметрия.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.tabe', n:'TranAbe (crash/stat)', g:'Телеметрия и реклама', risk:'high',
+   d:'Алармы CRASH_UPLOAD и QUERY_STATISTIC, 2 jobs — отправка статистики.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.succ', n:'TranSucc', g:'Телеметрия и реклама', risk:'med',
+   d:'Фоновые jobs/alarms статистики вендора.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.palmteam.imagesearch', n:'Palm Image Search', g:'Телеметрия и реклама', risk:'med',
+   d:'Установлен как пользовательский, device admin; облачный поиск изображений. Риск: потеря функции поиска.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.tower', n:'Control Tower', g:'Вендорские сервисы', risk:'med',
+   d:'ControlTower/trancare, job и QUERY_ALL_PACKAGES. Риск: часть сервисных функций.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.iotservice', n:'Welink IoT', g:'Вендорские сервисы', risk:'high',
+   d:'api.twibida.com, облачный Welink/IoT. Риск: межdevice-функции.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.zahooc', n:'ZaHooc (repair/cloud)', g:'Вендорские сервисы', risk:'high',
+   d:'twibida + shalltry, repair/cloud, alarm. Риск: сервисные сценарии.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.connectx.mirror.source', n:'ConnectX Mirror', g:'Вендорские сервисы', risk:'high',
+   d:'PERSISTENT, twibida + shalltry. Риск: перестанет работать трансляция/зеркалирование.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+
+  {id:'com.transsion.statisticalsales', n:'Statistical Sales', g:'Телеметрия и реклама', risk:'high',
+   d:'Сбор статистики/продаж. Отключался предыдущим аудитом.',
+   p:{freeze:1,network:1,appops:0,stub:0}},
+  {id:'com.transsion.sru', n:'Transsion SRU', g:'Телеметрия и реклама', risk:'med',
+   d:'Фоновая диагностика/отчётность вендора.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.idea.questionnaire', n:'Questionnaire', g:'Телеметрия и реклама', risk:'med',
+   d:'Опросы и сбор ответов, сетевая активность.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.transsion.uxdetector', n:'UX Detector', g:'Телеметрия и реклама', risk:'med',
+   d:'Сбор UX-метрик, процесс активен в фоне.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.transsion.mol', n:'Master of Language', g:'Телеметрия и реклама', risk:'low',
+   d:'Языковой помощник, тянет облачные словари и аналитику.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+
+  {id:'com.transsnet.store', n:'Palm Store', g:'Вендорские сервисы', risk:'med',
+   d:'Магазин приложений вендора, перекрёстные ссылки на palmplaystore.com.',
+   p:{freeze:1,network:1,appops:0,stub:0}},
+  {id:'com.transsion.plat.appupdate', n:'App Update', g:'Вендорские сервисы', risk:'med',
+   d:'Обновления вендорских APK. Управляется переключателем «Блокировать обновления системы»; по умолчанию модуль их не трогает.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.systemupdate', n:'System Update (OTA)', g:'Вендорские сервисы', risk:'high',
+   d:'OTA прошивки. Управляется переключателем «Блокировать обновления системы»; риск пропустить обновления безопасности.',
+   p:{freeze:1,network:1,appops:1,stub:0}},
+  {id:'com.transsion.phonemaster', n:'Phone Master', g:'Вендорские сервисы', risk:'med',
+   d:'Очистка/«ускорение», реклама и телеметрия. Пакет остаётся включённым: отключаются только реклама, аналитика, пуш и автоочистка; автозапуск и белый список работают.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.transsion.nephilim', n:'Nephilim', g:'Вендорские сервисы', risk:'med',
+   d:'Служебный вендорский компонент, включён в список аудита.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.transsion.cloudserver', n:'Cloud Server', g:'Вендорские сервисы', risk:'high',
+   d:'Облако/бэкап Palm, доступ к account.palm.tech и oscloud.palm.tech.',
+   p:{freeze:1,network:1,appops:0,stub:0}},
+  {id:'com.transsion.trancare', n:'TranCare', g:'Вендорские сервисы', risk:'med',
+   d:'Сервис поддержки, передаёт диагностику.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.transsion.tranengine', n:'TranEngine', g:'Вендорские сервисы', risk:'low',
+   d:'Фоновый движок вендорских сервисов.',
+   p:{freeze:1,network:0,appops:0,stub:0}},
+  {id:'com.transsion.kolun.aiservice', n:'AI Service', g:'Вендорские сервисы', risk:'med',
+   d:'AI-сервис Kolun, сетевые вызовы к вендорским API.',
+   p:{freeze:1,network:0,appops:0,stub:0}}
+];
+
+// Состояние приложения
+let S = {
+  module: 'enabled',
+  pending: false,
+  config: {},
+  applied: new Set(),
+  uid: {},
+  uidinfo: {},
+  installed: {},
+  missing: new Set(),
+  pre_disabled: new Set(),
+  updateBlock: false,
+  preset: 'custom',
+  selectiveOn: new Set(),
+  health: [],
+  healthMeta: null,
+  monitor: '',
+  log: ''
+};
+
+// Отложенные обновления UI для отзывчивости
+let renderScheduled = false;
+let pendingActions = new Map(); // pkg -> {patch: val, resolve, reject}
+
+// Утилиты
+function esc(s){ return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+
+function exec(cmd){
+  return new Promise((resolve,reject)=>{
+    const cb = 'vg_cb_' + Math.random().toString(36).slice(2);
+    window[cb] = function(errno, stdout, stderr){
+      try{ delete window[cb]; }catch(e){ window[cb]=undefined; }
+      resolve({errno:errno||0, stdout:stdout||'', stderr:stderr||''});
+    };
+    try{
+      if (typeof ksu === 'undefined') { resolve({errno:1,stdout:'',stderr:'ksu недоступен'}); return; }
+      ksu.exec(cmd, '{}', cb);
+    }catch(e){ reject(e); }
+  });
+}
+
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('show'),2600);
+  try{ ksu.toast(msg); }catch(e){}
+}
+
+// Своё окно подтверждения: без адреса WebUI в заголовке.
+let confirmResolve=null;
+function askConfirm(text,okLabel,html){
+  return new Promise(resolve=>{
+    confirmResolve=resolve;
+    const el=document.getElementById('confirmText');
+    el.classList.toggle('html',!!html);
+    if(html) el.innerHTML=text; else el.textContent=text;
+    document.getElementById('confirmYes').textContent=okLabel||'Подтвердить';
+    document.getElementById('confirmModal').classList.add('show');
+  });
+}
+function closeConfirm(ok){
+  document.getElementById('confirmModal').classList.remove('show');
+  if(confirmResolve){ const r=confirmResolve; confirmResolve=null; r(ok); }
+}
+document.getElementById('confirmNo').onclick=()=>closeConfirm(false);
+document.getElementById('confirmYes').onclick=()=>closeConfirm(true);
+
+// Развёрнутые карточки; по умолчанию видны только названия.
+const expandedPkgs=new Set();
+
+function parseStatus(text){
+  const sec={}; let cur=null;
+  for(const line of String(text).split(/\r?\n/)){
+    if(line.indexOf('SECTION ')===0){ cur=line.slice(8).trim(); sec[cur]=[]; continue; }
+    if(cur) sec[cur].push(line);
+  }
+  const st={
+    module:'enabled', pending:false, config:{}, applied:new Set(),
+    uid:{}, uidinfo:{}, installed:{}, missing:new Set(), pre_disabled:new Set(),
+    updateBlock:false, preset:'custom', selectiveOn:new Set(),
+    health:[], healthMeta:null, monitor:'', log:''
+  };
+  st.module = (sec.module||['enabled'])[0].trim() || 'enabled';
+  st.pending = (sec.pending||['0'])[0].trim() === '1';
+  (sec.config||[]).forEach(l=>{
+    const a=l.split('|'); if(a.length>=5) st.config[a[0]]={freeze:a[1],network:a[2],appops:a[3],stub:a[4]};
+  });
+  (sec.applied||[]).forEach(l=>{ const a=l.split('|'); if(a.length>=2) st.applied.add(a[0]+'|'+a[1]); });
+  (sec.uid||[]).forEach(l=>{ const a=l.trim().split(/\s+/); if(a.length===2) st.uid[a[0]]=a[1]; });
+  (sec.uidinfo||[]).forEach(l=>{ const a=l.trim().split(/\s+/); if(a.length===4) st.uidinfo[a[0]]={uid:a[1],count:+a[2],uniq:a[3]==='1'}; });
+  (sec.installed||[]).forEach(l=>{ const a=l.trim().split(/\s+/); if(a.length===2) st.installed[a[0]]=a[1]==='1'; });
+  (sec.missing||[]).forEach(l=>{ const t=l.trim(); if(t) st.missing.add(t); });
+  (sec.pre_disabled||[]).forEach(l=>{ const t=l.trim(); if(t) st.pre_disabled.add(t); });
+  st.updateBlock = (sec.update_block||['0'])[0].trim() === '1';
+  st.preset = (sec.preset||['custom'])[0].trim() || 'custom';
+  (sec.selective_on||[]).forEach(l=>{ const t=l.trim(); if(t) st.selectiveOn.add(t); });
+  (sec.health||[]).forEach(l=>{
+    const t=l.trim(); if(!t) return;
+    if(t.indexOf('META|')===0){
+      const a=t.split('|');
+      st.healthMeta={time:a[1],status:a[2],ok:a[3],unsupported:a[4],fail:a[5],missing:a[6]};
+    } else {
+      const a=t.split('|'); if(a.length>=4) st.health.push({pkg:a[0],patch:a[1],status:a[2],detail:a.slice(3).join('|')});
+    }
+  });
+  st.monitor=(sec.monitor||[]).join('\n').trim();
+  st.log=(sec.log||[]).join('\n');
+  return st;
+}
+
+// Планирование рендера (debounce)
+function scheduleRender(){
+  if (renderScheduled) return;
+  renderScheduled = true;
+  requestAnimationFrame(() => {
+    renderScheduled = false;
+    render();
+  });
+}
+
+const STATUS_RU = {OK:'работает', FAIL:'ошибка', UNSUPPORTED:'ограничение системы', MISSING:'не установлено', PARTIAL:'есть ограничения'};
+function sru(s){ return STATUS_RU[s] || s; }
+const PATCH_RU = {freeze:'отключение', network:'сеть', appops:'фон', stub:'подмена APK', selective:'точечная блокировка', pre_disabled:'был отключён до установки'};
+function pru(p){ return PATCH_RU[p] || p; }
+// Техническую причину из health.tsv переводим в понятную фразу.
+function hdetail(h){
+  const d=h.detail||'';
+  if(d.indexOf('общий')>=0 || d.indexOf('системный UID')>=0)
+    return 'системный UID: сеть нельзя закрыть только этому приложению';
+  if(d.indexOf('правило отсутствует')>=0)
+    return 'правило сети не применилось — нажмите «Применить всё»';
+  if(d.indexOf('AppOps')>=0)
+    return 'фон ограничен не полностью — нажмите «Применить всё»';
+  if(d.indexOf('процесс')>=0)
+    return 'процесс ещё работает — нужна перезагрузка';
+  if(d.indexOf('ждёт ребута')>=0)
+    return 'включится после перезагрузки';
+  if(d.indexOf('не установлен')>=0)
+    return 'приложения нет на устройстве';
+  return d;
+}
+function hrow(h){
+  const r=document.createElement('div'); r.className='hrow';
+  const s=document.createElement('span'); s.className='st '+h.status; s.textContent=sru(h.status);
+  const t=document.createElement('span');
+  t.textContent=h.pkg+' · '+pru(h.patch)+' — '+hdetail(h);
+  r.appendChild(s); r.appendChild(t); return r;
+}
+
+// Основной рендер
+function render(){
+  const sw=document.getElementById('moduleSwitch');
+  sw.classList.toggle('on', S.module!=='disabled');
+  document.getElementById('moduleLabel').textContent = S.module==='disabled' ? 'модуль выключен' : 'модуль включён';
+  document.getElementById('pending').classList.toggle('show', S.pending);
+  document.getElementById('updSwitch').classList.toggle('on', S.updateBlock);
+  document.querySelectorAll('#presets .presetBtn').forEach(b=>{
+    b.classList.toggle('on', b.dataset.p===S.preset);
+  });
+  const pn=document.getElementById('presetNote');
+  if(pn){
+    pn.className='presetNote'+(S.preset==='extreme'?' warn':'');
+    pn.textContent=PRESET_NOTES[S.preset]||'';
+  }
+  document.getElementById('logtext').textContent = S.log || '(лог пуст)';
+
+  const mb=document.getElementById('missingBanner');
+  if(S.missing.size){
+    document.getElementById('missingText').textContent='Не найдены: '+[...S.missing].join(', ');
+    mb.classList.add('show');
+  } else mb.classList.remove('show');
+
+  const hl=document.getElementById('healthLabel');
+  const hb=document.getElementById('healthList');
+  const limBox=document.getElementById('limitsBox');
+  const limSum=document.getElementById('limitsSummary');
+  const limList=document.getElementById('limitsList');
+  if(S.healthMeta){
+    const m=S.healthMeta;
+    let t;
+    if(+m.fail>0 || +m.missing>0){
+      t='ошибок: '+m.fail;
+      if(+m.missing>0) t+=' · не найдено: '+m.missing;
+      t+=' · заблокировано: '+m.ok;
+    } else if(+m.unsupported>0){
+      t='всё работает · заблокировано: '+m.ok+' · ограничений системы: '+m.unsupported+' (это норма)';
+    } else {
+      t='всё работает · заблокировано: '+m.ok;
+    }
+    hl.textContent=t;
+  } else hl.textContent='ещё не выполнялась';
+  hb.innerHTML=''; if(limList) limList.innerHTML='';
+  const errs=S.health.filter(h=>h.status==='FAIL'||h.status==='MISSING');
+  const lims=S.health.filter(h=>h.status==='UNSUPPORTED');
+  errs.slice(0,30).forEach(h=>hb.appendChild(hrow(h)));
+  if(errs.length) hb.classList.add('show'); else hb.classList.remove('show');
+  if(limList){
+    const seen={};
+    lims.forEach(h=>{
+      if(seen[h.pkg]) return; seen[h.pkg]=1;
+      limList.appendChild(hrow(h));
+    });
+    if(lims.length) limList.classList.add('show'); else limList.classList.remove('show');
+  }
+  if(limBox){ limBox.style.display = lims.length ? 'block' : 'none'; }
+  if(limSum && lims.length){
+    limSum.textContent='Ограничения системы: '+Object.keys(lims.reduce((a,h)=>(a[h.pkg]=1,a),{})).length+' — так и должно быть, это не сбой';
+  }
+
+  const mt=document.getElementById('monitorText');
+  if(mt.classList.contains('busy')){ /* идёт замер — не затираем индикатор */ }
+  else if(S.monitor){ mt.textContent=S.monitor; mt.classList.add('show'); }
+  else { mt.textContent=''; mt.classList.remove('show'); }
+
+  const gs=document.getElementById('groups');
+  const q=document.getElementById('search').value.trim().toLowerCase();
+  const gf=document.getElementById('groupSel').value;
+  gs.innerHTML='';
+
+  if(!Object.keys(S.config).length){
+    gs.innerHTML='<div class="empty">Нет конфигурации. Нажмите «Обновить».</div>';
+    return;
+  }
+
+  const groups={};
+  CATALOG.forEach(c=>{
+    if(gf && c.g!==gf) return;
+    if(q && (c.id+' '+c.n+' '+c.d).toLowerCase().indexOf(q)<0) return;
+    (groups[c.g]=groups[c.g]||[]).push(c);
+  });
+
+  // Пакеты из конфигурации, но отсутствующие в каталоге
+  const known={}; CATALOG.forEach(c=>known[c.id]=1);
+  Object.keys(S.config).forEach(id=>{
+    if(known[id] || (gf && gf!=='Прочее') || (q && id.toLowerCase().indexOf(q)<0)) return;
+    (groups['Прочее']=groups['Прочее']||[]).push({id:id,n:id,g:'Прочее',risk:'low',d:'Пакет из конфигурации.',p:{freeze:1,network:1,appops:1,stub:1}});
+  });
+
+  if(!Object.keys(groups).length){ gs.innerHTML='<div class="empty">Ничего не найдено</div>'; return; }
+
+  const frag = document.createDocumentFragment();
+  Object.keys(groups).forEach(gname=>{
+    const box=document.createElement('div'); box.className='group';
+    const h=document.createElement('h2'); h.textContent=gname+' · '+groups[gname].length;
+    box.appendChild(h);
+    const grid=document.createElement('div'); grid.className='grid';
+    groups[gname].forEach(c=>grid.appendChild(card(c)));
+    box.appendChild(grid); frag.appendChild(box);
+  });
+  gs.appendChild(frag);
+}
+
+// Создание карточки пакета
+function card(c){
+  const cfg=S.config[c.id]||{freeze:'0',network:'0',appops:'0',stub:'0'};
+  const installed=S.installed[c.id]!==false;
+  const preDisabled=S.pre_disabled.has(c.id);
+  const sel=SELECTIVE[c.id];
+  const selOn=!!(sel && S.selectiveOn.has(c.id));
+  const isUpd=UPD_PKGS.has(c.id);
+  const pendingCount = PATCHES.filter(p => pendingActions.has(c.id+'|'+p.k)).length;
+  const hrows=S.health.filter(h=>h.pkg===c.id);
+  const hasFail=hrows.some(h=>h.status==='FAIL');
+  const cfgOn=PATCHES.filter(p=>cfg[p.k]==='1').length;
+  const appliedNow=PATCHES.filter(p=>S.applied.has(c.id+'|'+p.k)).length;
+  let ico='ok', icoTitle='Всё в порядке: блокировки применены';
+  if(hasFail){ ico='bad'; icoTitle='Есть ошибка: откройте карточку и нажмите «Применить всё»'; }
+  else if(!installed){ ico='warn'; icoTitle='Приложение не установлено'; }
+  else if(pendingCount){ ico='warn'; icoTitle='Изменение выполняется…'; }
+  else if(S.module==='disabled'){ ico='warn'; icoTitle='Модуль выключен'; }
+  else if(isUpd){ ico=S.updateBlock?'ok':'warn'; icoTitle=S.updateBlock?'Обновления заблокированы':'Обновления не блокируются'; }
+  else if(preDisabled){ ico='ok'; icoTitle='Отключён до установки модуля — состояние сохранено'; }
+  else if(sel && cfgOn===0 && selOn){ ico='ok'; icoTitle='Точечная блокировка включена'; }
+  else if(sel && cfgOn===0){ ico='warn'; icoTitle='Блокировки не включены'; }
+  else if(cfgOn>0 && appliedNow===0){ ico='warn'; icoTitle='Включено, но ещё не применено — нажмите «Применить всё»'; }
+  else if(cfgOn===0){ ico='warn'; icoTitle='Блокировки для приложения не включены'; }
+  else if(hrows.some(h=>h.status==='UNSUPPORTED')){ ico='ok'; icoTitle='Всё в порядке. Часть ограничена системой — это норма'; }
+  
+  const el=document.createElement('div');
+  el.className='card';
+  el.dataset.pkg=c.id;
+  if (pendingCount) el.classList.add('pending');
+  if (expandedPkgs.has(c.id)) el.classList.add('open');
+
+  const top=document.createElement('div'); top.className='top';
+  const dot=document.createElement('div'); dot.className='dot '+ico; dot.title=icoTitle;
+  if(ico==='ok') dot.textContent='✓';
+  top.appendChild(dot);
+  const tt=document.createElement('div');
+  tt.innerHTML='<div class="name">'+c.n+'</div><div class="pkg">'+c.id+'</div>';
+  top.appendChild(tt);
+  const chev=document.createElement('span'); chev.className='chev'; chev.textContent='▶'; top.appendChild(chev);
+  top.onclick=()=>{
+    if(expandedPkgs.has(c.id)) expandedPkgs.delete(c.id); else expandedPkgs.add(c.id);
+    scheduleRender();
+  };
+  el.appendChild(top);
+
+  const d=document.createElement('div'); d.className='desc'; d.textContent=c.d; el.appendChild(d);
+
+  {
+    const n=document.createElement('div'); n.className='selnote';
+    n.innerHTML=stateNote(c,cfg,sel,installed,preDisabled,selOn);
+    el.appendChild(n);
+  }
+  if(preDisabled){
+    const n=document.createElement('div'); n.className='selnote';
+    n.innerHTML='<b>Был отключён до установки модуля.</b> Модуль это запомнил: при выключении или удалении модуля пакет останется отключённым, как было.';
+    el.appendChild(n);
+  }
+
+  const meta=document.createElement('div'); meta.className='meta';
+  const uid=S.uid[c.id];
+  const ui=S.uidinfo[c.id];
+  if(uid){ const t=document.createElement('span'); t.className='tag uid'; t.textContent='UID '+uid; meta.appendChild(t); }
+  if(ui && ui.count>1){ const t=document.createElement('span'); t.className='tag shared'; t.textContent='системный UID · сеть отдельно не отключить'; meta.appendChild(t); }
+  if(!installed){ const t=document.createElement('span'); t.className='tag missing'; t.textContent='не установлен'; meta.appendChild(t); }
+  if(preDisabled){ const t=document.createElement('span'); t.className='tag pre_disabled'; t.textContent='был disabled до установки — останется disabled'; meta.appendChild(t); }
+  if(isUpd){ const t=document.createElement('span'); t.className='tag'; t.textContent='управляется переключателем обновлений системы'; meta.appendChild(t); }
+  if(S.preset==='extreme'){ const t=document.createElement('span'); t.className='tag pre_disabled'; t.textContent='режим «Экстремальная»'; meta.appendChild(t); }
+  const appliedCount=PATCHES.filter(p=>S.applied.has(c.id+'|'+p.k)).length;
+  if(appliedCount){ const t=document.createElement('span'); t.className='tag applied'; t.textContent='применено: '+appliedCount; meta.appendChild(t); }
+  if(pendingCount){ const t=document.createElement('span'); t.className='tag pre_disabled'; t.textContent='в очереди: '+pendingCount; meta.appendChild(t); }
+  el.appendChild(meta);
+
+  const pw=document.createElement('div'); pw.className='patches';
+  PATCHES.forEach(p=>{
+    let supported = c.p ? (c.p[p.k]!==0) : true;
+    // Сеть только для личного UID >= 10000; иначе можно задеть systemui/GMS.
+    if(p.k==='network') supported = !!(ui && ui.uniq);
+    // AppOps применимы к любому пакету; пресеты могут их включать.
+    if(p.k==='appops') supported = true;
+    // Пакет был отключён до модуля — показываем «заморожен» и не даём включить.
+    const preLocked = preDisabled && p.k==='freeze';
+    const on = preLocked ? true : cfg[p.k]==='1';
+    const isPending = pendingActions.has(c.id+'|'+p.k);
+    const uidHint = (p.k==='network' && (!ui || !ui.uniq)) ? ' · нельзя для системного UID' : '';
+    const updHint = isUpd ? ' · управляется переключателем' : '';
+    const b=document.createElement('button');
+    b.className='patch'+(on?' on':'')+(isPending?' pending':'');
+    b.disabled=!supported || !installed || S.module==='disabled' || isPending || preLocked || isUpd;
+    b.innerHTML='<span class="ico">'+p.i+'</span><span><b>'+p.label+'</b><span class="small">'+p.hint+uidHint+updHint+(preLocked?' · уже disabled':(isPending?' · выполняется...':''))+'</span></span>';
+    b.onclick=()=>setPatch(c.id,p.k,on?'0':'1');
+    pw.appendChild(b);
+  });
+  el.appendChild(pw);
+
+  if(sel && sel.comps && !isUpd && installed && !preDisabled && S.module!=='disabled'){
+    const sb=document.createElement('button');
+    sb.className='btn selbtn'+(selOn?' danger':'');
+    sb.textContent=selOn?'Выключить точечную блокировку':'Включить точечную блокировку';
+    sb.onclick=async ()=>{
+      if(selOn){
+        const t='Выключить <b>точечную блокировку</b> для «'+c.n+'»?<br><br>'+
+          '<b>Снова заработает:</b> '+sel.off+'.';
+        if(!(await askConfirm(t,'Выключить',true))) return;
+        const res=await runJob(['unselective',c.id],'Выключаю точечную блокировку…');
+        if(res){ toast(res.out.indexOf('OK')>=0?'Точечная блокировка выключена':'Ошибка'); await refresh(); }
+        return;
+      }
+      const t='Включить <b>точечную блокировку</b> для «'+c.n+'»?<br><br>'+
+        '<b>Останется рабочим:</b> '+sel.keep+'.<br>'+
+        '<b>Будет отключено:</b> '+sel.off+'.'+
+        (cfgOn>0?'<br><br>Текущие блокировки пакета будут сняты.':'');
+      if(!(await askConfirm(t,'Включить',true))) return;
+      const res=await runJob(['selective',c.id],'Включаю точечную блокировку…');
+      if(res){ toast(res.out.indexOf('OK')>=0?'Точечная блокировка включена':'Ошибка'); await refresh(); }
+    };
+    el.appendChild(sb);
+  }
+  return el;
+}
+
+// Пояснение отражает фактическое состояние патчей, а не изначальный профиль.
+function stateNote(c,cfg,sel,installed,preDisabled,selOn){
+  const on=[];
+  if(cfg.freeze==='1') on.push('полная остановка');
+  if(cfg.network==='1') on.push('без интернета');
+  if(cfg.appops==='1') on.push('без фоновых разрешений');
+  if(cfg.stub==='1') on.push('подмена APK');
+  const isUpd=UPD_PKGS.has(c.id);
+  if(!installed) return '<b>Пакет не найден в системе.</b> Настройки сохранятся и применятся, если он появится.';
+  if(isUpd) return S.updateBlock
+    ? '<b>Обновления заблокированы.</b> Управляется переключателем «Блокировать обновления системы».'
+    : '<b>Обновления не блокируются.</b> Управляется переключателем «Блокировать обновления системы».';
+  if(preDisabled) return '<b>Отключён до установки модуля.</b> Модуль не менял его состояние.';
+  if(!on.length){
+    if(sel && selOn && sel.comps) return '<b>Точечная блокировка включена.</b> Оставлено рабочим: '+sel.keep+'.<br><b>Отключено:</b> '+sel.off+'.';
+    if(sel && selOn) return '<b>Точечная блокировка включена.</b> Оставлено рабочим: '+sel.keep+'.<br>Внутри пакета отключать нечего — телеметрия режется на уровне доменов.';
+    if(sel && sel.comps) return '<b>Ничего не заблокировано.</b> Приложение работает без ограничений. Можно включить точечную блокировку.';
+    return '<b>Ничего не заблокировано.</b> Приложение работает без ограничений. Точечный профиль для пакета не выбран.';
+  }
+  if(cfg.freeze==='1'){
+    let s='<b>Заблокирован полностью:</b> '+on.join(', ')+'.';
+    if(sel) s+='<br>Перестанет работать: '+sel.keep+'.';
+    return s;
+  }
+  let s='<b>Частичная блокировка:</b> '+on.join(', ')+'. Приложение запускается.';
+  if(sel && sel.comps) s+='<br>Сохранено: '+sel.keep+'.';
+  if(sel && selOn) s+='<br>Точечная блокировка тоже включена.';
+  return s;
+}
+
+// Установка патча с оптимистичным UI
+async function setPatch(pkg,patch,val){
+  if(patch==='stub' && val==='1' && !(await askConfirm('Болванка заменяет APK и применится после перезагрузки. При ошибке возможен bootloop: откат — удалить модуль в TWRP или выключить его. Включить?','Включить'))) return;
+  if(patch==='network' && val==='1'){
+    const ui=S.uidinfo[pkg];
+    if(!ui || !ui.uniq){ toast('У приложения системный UID: сеть отдельно не отключить. Используйте «Отключить» и «Без фона».'); return; }
+  }
+  const key = pkg+'|'+patch;
+  
+  // Оптимистичное обновление UI
+  const cfg = S.config[pkg] || {freeze:'0',network:'0',appops:'0',stub:'0'};
+  const oldVal = cfg[patch];
+  cfg[patch] = val;
+  S.config[pkg] = cfg;
+  
+  // Помечаем как ожидающее
+  pendingActions.set(key, val);
+  scheduleRender();
+  
+  try {
+    const pLabel=(PATCHES.find(x=>x.k===patch)||{}).label||patch;
+    const res=await runJob(['set',pkg,patch,val],'Применяю: '+pLabel);
+    if(!res) throw new Error('занято');
+    if(res.rc!==0 && res.out.indexOf('OK')<0){
+      throw new Error(res.out||'не удалось применить');
+    }
+    const msg=(res.out.split('\n').find(x=>x.indexOf('MSG ')===0)||'').slice(4);
+    toast(msg||'Готово');
+
+    // Локальное обновление состояния — без повторного опроса pm, UI не подвисает.
+    if(val==='1') S.applied.add(key); else S.applied.delete(key);
+    const pl2=(res.out.split('\n').find(x=>x.indexOf('PENDING ')===0)||'').slice(8).trim();
+    if(pl2==='1') S.pending=true; else if(pl2==='0') S.pending=false;
+    S.preset='custom';
+    await refresh();
+  } catch (e) {
+    // Откат при ошибке
+    cfg[patch] = oldVal;
+    toast('Ошибка: '+e.message);
+    await refresh();
+  } finally {
+    pendingActions.delete(key);
+    scheduleRender();
+  }
+}
+
+// ---- Фоновые задания: интерфейс не ждёт долгих операций ----
+let jobActive=false;
+function busy(on,text){
+  const b=document.getElementById('busyBanner');
+  document.getElementById('busyText').textContent=text||'Выполняется…';
+  b.classList.toggle('show',!!on);
+}
+async function startJob(parts){
+  const cmd="sh "+esc(MOD+'/scripts/webapi.sh')+" jobstart "+parts.map(esc).join(' ');
+  const r=await exec(cmd);
+  if(r.errno!==0 && r.stdout.indexOf('OK')<0) throw new Error(r.stdout||r.stderr||r.errno);
+}
+async function waitJob(timeout){
+  const t0=Date.now();
+  while(Date.now()-t0<(timeout||180000)){
+    await new Promise(res=>setTimeout(res,600));
+    const r=await exec("sh "+esc(MOD+'/scripts/webapi.sh')+" jobstate");
+    const v=r.stdout||'';
+    if(v.indexOf('DONE')>=0){
+      const lines=v.split('\n');
+      return parseInt((lines[1]||'0').trim())||0;
+    }
+  }
+  return -1;
+}
+async function runJob(parts,busyText){
+  if(jobActive){ toast('Дождитесь завершения текущего действия'); return null; }
+  jobActive=true; busy(true,busyText);
+  try{
+    await startJob(parts);
+    const rc=await waitJob();
+    const r=await exec("sh "+esc(MOD+'/scripts/webapi.sh')+" jobout");
+    return {rc,out:r.stdout||''};
+  } finally { jobActive=false; busy(false); }
+}
+
+async function doHealth(){
+  const res=await runJob(['health'],'Проверяю блокировки…');
+  if(!res) return;
+  await refresh();
+  const m=S.healthMeta;
+  if(!m){ toast('Проверка не завершилась, попробуйте ещё раз'); return; }
+  if(+m.fail>0){
+    toast('Есть ошибки: '+m.fail+'. Нажмите «Применить всё».');
+  } else if(+m.missing>0){
+    toast('Не найдено приложений: '+m.missing);
+  } else if(+m.unsupported>0){
+    toast('Всё работает. Ограничения системы: '+m.unsupported+' — это норма, не сбой.');
+  } else {
+    toast('Всё работает. Заблокировано: '+m.ok);
+  }
+}
+
+// Обновление состояния с сервера
+async function refresh(){
+  try {
+    const r=await exec("sh " + esc(MOD+'/scripts/webapi.sh') + " status");
+    if(r.errno!==0 && !r.stdout){ toast('Ошибка WebAPI: '+(r.stderr||r.errno)); return; }
+    S=parseStatus(r.stdout);
+    scheduleRender();
+  } catch (e) {
+    toast('Ошибка обновления: '+e.message);
+  }
+}
+
+// Event listeners
+document.getElementById('moduleSwitch').onclick=async function(){
+  const next = S.module==='disabled' ? 'on' : 'off';
+  if(next==='off' && !(await askConfirm('Выключить модуль и откатить все изменения?','Выключить'))) return;
+  const res=await runJob(['module',next], next==='off'?'Выключаю модуль…':'Включаю модуль…');
+  if(res) { toast(res.out.indexOf('OK')>=0?'Готово':'Ошибка'); await refresh(); }
+};
+document.getElementById('rebootBtn').onclick=async function(){
+  if(!(await askConfirm('Перезагрузить устройство сейчас?','Перезагрузить'))) return;
+  exec("sh "+esc(MOD+'/scripts/webapi.sh')+" reboot");
+  toast('Перезагрузка...');
+};
+document.getElementById('refreshBtn').onclick=refresh;
+document.getElementById('applyBtn').onclick=async function(){
+  const res=await runJob(['apply'],'Применяю все блокировки…');
+  if(res){ toast(res.out.indexOf('OK')>=0?'Готово, блокировки применены':'Ошибка применения'); await refresh(); }
+};
+document.getElementById('revertBtn').onclick=async function(){
+  if(!(await askConfirm('Откатить все патчи (без выключения модуля)?','Откатить'))) return;
+  const res=await runJob(['revert'],'Снимаю блокировки…');
+  if(res){ toast(res.out.indexOf('OK')>=0?'Готово, блокировки сняты':'Ошибка отката'); await refresh(); }
+};
+document.getElementById('updSwitch').onclick=async function(){
+  const next = S.updateBlock ? 'off' : 'on';
+  if(next==='on' && !(await askConfirm('Заблокировать обновления (OTA и вендорские APK)? Риск: можно пропустить обновления безопасности.','Заблокировать'))) return;
+  if(next==='off' && !(await askConfirm('Разблокировать обновления? Системный апдейтер будет включён, даже если был отключён до установки модуля.','Разблокировать'))) return;
+  const res=await runJob(['updateblock',next], next==='on'?'Блокирую обновления…':'Разблокирую обновления…');
+  if(res){ toast(res.out.indexOf('OK')>=0?'Готово':'Ошибка'); await refresh(); }
+};
+document.getElementById('healthBtn').onclick=doHealth;
+document.getElementById('monitorBtn').onclick=async function(){
+  const b=this;
+  if(b.disabled) return;
+  b.disabled=true;
+  const mt=document.getElementById('monitorText');
+  mt.classList.add('show','busy');
+  let left=20;
+  const tick=()=>{ mt.textContent='Монитор работает… осталось '+left+' с'; };
+  tick();
+  toast('Монитор: 20 секунд, интерфейс остаётся отзывчивым');
+  const r=await exec("sh "+esc(MOD+'/scripts/webapi.sh')+" monitorstart 20");
+  if(r.errno!==0 && r.stdout.indexOf('OK')<0){
+    toast('Ошибка: '+(r.stdout||r.stderr||r.errno));
+    mt.classList.remove('busy'); b.disabled=false; return;
+  }
+  const inv=setInterval(()=>{ left--; if(left>0) tick(); },1000);
+  let started=false, done=false;
+  for(let i=0;i<60 && !done;i++){
+    await new Promise(res=>setTimeout(res,1000));
+    const s=await exec("sh "+esc(MOD+'/scripts/webapi.sh')+" monitorstate");
+    const v=(s.stdout||'');
+    if(v.indexOf('RUN')>=0) started=true;
+    if(started && v.indexOf('DONE')>=0) done=true;
+  }
+  clearInterval(inv);
+  mt.textContent='Готово, загружаю результат…';
+  await refresh();
+  mt.classList.remove('busy');
+  b.disabled=false;
+  b.textContent='Запустить 20 с';
+};
+document.getElementById('monitorPageBtn').onclick=()=>document.getElementById('monitorPage').classList.add('show');
+document.getElementById('monitorBack').onclick=()=>document.getElementById('monitorPage').classList.remove('show');
+
+document.querySelectorAll('#presets .presetBtn').forEach(btn=>{
+  btn.onclick=async function(){
+    const p=btn.dataset.p;
+    if(p==='custom'){ toast('Этот режим включается сам, когда вы меняете настройки'); return; }
+    if(p===S.preset) return;
+    const c=PRESET_CONFIRM[p];
+    if(!(await askConfirm(c.text,c.ok,true))) return;
+    const res=await runJob(['preset',p],'Применяю режим…');
+    if(res){ toast(res.out.indexOf('OK')>=0?'Режим применён':'Ошибка'); await refresh(); }
+  };
+});
+document.getElementById('search').oninput=scheduleRender;
+document.getElementById('groupSel').onchange=scheduleRender;
+
+// Инициализация групп
+function fillGroups(){
+  const sel=document.getElementById('groupSel');
+  const gs=[]; CATALOG.forEach(c=>{ if(gs.indexOf(c.g)<0) gs.push(c.g); });
+  gs.forEach(g=>{ const o=document.createElement('option'); o.value=g; o.textContent=g; sel.appendChild(o); });
+}
+
+try{ ksu.enableEdgeToEdge && ksu.enableEdgeToEdge(); }catch(e){}
+fillGroups();
+refresh();
+</script>
+</body>
+</html>
