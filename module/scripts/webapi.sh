@@ -78,8 +78,12 @@ status)
 
 set)
     pkg="$1"; patch="$2"; val="$3"
+    case "$val" in 0|1) ;; *) echo "ERR значение должно быть 0 или 1"; exit 1 ;; esac
+    case "$patch" in freeze|network|appops|stub) ;; *) echo "ERR неизвестный патч"; exit 1 ;; esac
+    lock_acquire || { echo "ERR занято другим действием"; exit 1; }
     line=$(conf_line "$pkg")
     if [ -z "$line" ]; then
+        lock_release
         echo "ERR неизвестный пакет"
         exit 1
     fi
@@ -93,10 +97,8 @@ set)
         network) n="$val" ;;
         appops)  a="$val" ;;
         stub)    s="$val" ;;
-        *) echo "ERR неизвестный патч"; exit 1 ;;
     esac
     set_conf "$pkg" "$f" "$n" "$a" "$s"
-    lock_acquire || { echo "ERR занято другим действием"; exit 1; }
     if [ "$val" = "1" ]; then
         if ! apply_patch "$pkg" "$patch"; then
             set_conf "$pkg" "$of" "$on" "$oa" "$os"
@@ -216,14 +218,21 @@ selective)
     if ! selective_has_components "$pkg"; then
         echo "ERR у пакета нет отключаемых компонентов"; exit 1
     fi
+    lock_acquire || { echo "ERR занято другим действием"; exit 1; }
+    if ! is_installed "$pkg"; then
+        lock_release
+        echo "ERR пакет не установлен"; exit 1
+    fi
     s=$(conf_line "$pkg" | cut -d'|' -f5)
     set_conf "$pkg" 0 0 0 "$s"
-    lock_acquire || { echo "ERR занято другим действием"; exit 1; }
     remove_patch "$pkg" freeze
     remove_patch "$pkg" network
     remove_patch "$pkg" appops
+    if ! apply_selective_one "$pkg"; then
+        lock_release
+        echo "ERR ${LAST_MSG:-не удалось отключить компоненты}"; exit 1
+    fi
     selective_state_add "$pkg"
-    apply_selective_one "$pkg"
     lock_release
     echo "OK"; echo "MSG точечная блокировка включена"
     if [ -f "$PENDING" ]; then echo "PENDING 1"; else echo "PENDING 0"; fi
