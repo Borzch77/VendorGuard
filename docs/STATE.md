@@ -4,29 +4,21 @@
 конкретного устройства.
 
 ## Версия и релиз
-- Актуальная версия: v4.1 (versionCode 410). Аудит пунктов 1–14 закрыт.
-- Готовый архив: `releases/VendorGuard-v4.1.zip`,
-  SHA256 `1e9970506749cdb9acec6046fab3c72137656f2a161120b374cbc1f7da148df5`.
+- Актуальная версия: v4.2 (versionCode 411).
+- Готовый архив: `releases/VendorGuard-v4.2.zip`,
+  SHA256 `1b4ae42be3b654e99b46cf181ea189193bf4aff37aa1b60f53a89e51cc7b5839`.
 - Исходники модуля: `module/` в этом репозитории. Сборка: `sh build-vendorguard.sh`.
-- Изменение по PhoneMaster (точечная блокировка компонентов) подготовлено, но
-  не выпущено; перед релизом нужен reboot-тест.
 
-## Что изменилось в 4.0–4.1
-- Explicit selective state `state/selective.list`; `selective`/`unselective`
-  toggle it. Presets include every non-frozen profile, including domain-only
-  ones (`iotservice` has no component control and shows as enabled).
-- `telemetry` no longer disables components; restores them on migration.
-- Update toggle force-overrides pre-disabled updaters in both directions.
-- Active config saved to `state/config.saved.tsv`; restored on zip install.
-- `state/applied.bak` restores applied records if the main file is lost.
-- Hidden detection uses `pm list packages -u`: a real uninstall is now MISSING.
-- Process checks include `pkg:service`; `kill_pkg` завершает все процессы.
-- WebAPI returns ERR/rc on busy lock or failed apply/revert/preset/health.
-- Health also checks selective components, stub overlay files, pre-disabled.
-- `service.sh`/boot-completed clear `pending_reboot` only after success.
-- Module files are root-owned; uninstall removes both service.d scripts.
-- Published `source/` and zip exclude `state/*`, logs and stub overlays.
-- Dead code removed; protected packages cannot be frozen.
+## Что изменилось в v4.2
+- PhoneMaster больше не блокируется полностью: точечно отключаются 51
+  рекламный/аналитический/облачный компонент (Hisavana, Facebook, GMS Ads,
+  Firebase, push, autoclean, health-scan, рекомендации).
+- Работают автозапуск, белый список памяти, Smart Panel, поворот, батарея,
+  жесты, трансляция, Palm Store.
+- Профиль phonemaster `0|0|0|0` в optimal/maximal/extreme; `selective.tsv`
+  применяется в этих пресетах и проверяется health-check. Автозапуск, белый
+  список памяти, основные сервисы, receivers и providers остаются включёнными.
+- В telemetry компоненты остаются включёнными (только network/appops).
 
 ## Поведение
 - Presets: telemetry / optimal / maximal / extreme / custom.
