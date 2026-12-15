@@ -29,6 +29,9 @@ SELSTATE="$STATE/selective.list"
 # Копия активного конфига, переживает обновление zip-модуля.
 CONFSAVE="$STATE/config.saved.tsv"
 
+# Сетевые правила модуля живут только в собственной цепочке.
+NETCHAIN=VG_OUTPUT
+
 # Куда положить болванку в systemless-оверлее для данного APK.
 # Magisk/KernelSU: $MOD/system -> /system, $MOD/vendor -> /vendor и т.д.
 stub_root() {
@@ -87,6 +90,10 @@ lock_acquire() {
                 rm -rf "$STATE/lock"
                 continue
             fi
+        elif [ "$n" -ge 5 ]; then
+            # Писатель мог умереть между mkdir и созданием ts.
+            rm -rf "$STATE/lock"
+            continue
         fi
         [ "$n" -ge 240 ] && return 1
         sleep 1
@@ -179,22 +186,72 @@ desired_network_uids() {
     done < "$CONF" | sort -u
 }
 
-# Убираем REJECT-правила, которых нет в актуальном списке (защита от stale/UID reuse).
+# Старые версии писали правила прямо в OUTPUT. Удаляем только UID, которые
+# модуль реально записывал как свои; чужие firewall-правила не трогаем.
+legacy_network_uids() {
+    awk -F'|' '$2 == "network" && $3 ~ /^[0-9]+$/ { print $3 }' \
+        "$APPLIED" "$APPLIED_BAK" 2>/dev/null | sort -u
+}
+
+delete_legacy_uid_rules() {
+    uid="$1"
+    [ -n "$uid" ] || return 0
+    for fw in iptables ip6tables; do
+        i=0
+        while [ "$i" -lt 20 ]; do
+            "$SBIN/$fw" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT 2>/dev/null || break
+            "$SBIN/$fw" -w -D OUTPUT -m owner --uid-owner "$uid" -j REJECT >/dev/null 2>&1
+            i=$((i + 1))
+        done
+    done
+}
+
+ensure_network_chains() {
+    for fw in iptables ip6tables; do
+        "$SBIN/$fw" -w -S "$NETCHAIN" >/dev/null 2>&1 \
+            || "$SBIN/$fw" -w -N "$NETCHAIN" >/dev/null 2>&1 || return 1
+        "$SBIN/$fw" -w -C OUTPUT -j "$NETCHAIN" 2>/dev/null \
+            || "$SBIN/$fw" -w -I OUTPUT 1 -j "$NETCHAIN" >/dev/null 2>&1 || return 1
+    done
+    return 0
+}
+
+migrate_legacy_network_rules() {
+    [ -f "$STATE/.network_migrated" ] && return 0
+    for uid in $(legacy_network_uids); do
+        delete_legacy_uid_rules "$uid"
+    done
+    date '+%s' > "$STATE/.network_migrated"
+}
+
+remove_network_chains() {
+    for fw in iptables ip6tables; do
+        i=0
+        while [ "$i" -lt 4 ] && "$SBIN/$fw" -w -C OUTPUT -j "$NETCHAIN" 2>/dev/null; do
+            "$SBIN/$fw" -w -D OUTPUT -j "$NETCHAIN" >/dev/null 2>&1
+            i=$((i + 1))
+        done
+        "$SBIN/$fw" -w -F "$NETCHAIN" >/dev/null 2>&1
+        "$SBIN/$fw" -w -X "$NETCHAIN" >/dev/null 2>&1
+    done
+}
+
+# В своей цепочке можно безопасно убирать UID, которых больше нет в конфиге.
 reconcile_network_rules() {
     desired=$(mktemp 2>/dev/null || echo "$STATE/.desired")
     desired_network_uids > "$desired"
     for fw in iptables ip6tables; do
-        current=$("$SBIN/$fw" -w -S OUTPUT 2>/dev/null \
+        current=$("$SBIN/$fw" -w -S "$NETCHAIN" 2>/dev/null \
             | sed -n 's/.*--uid-owner \([0-9][0-9]*\) -j REJECT.*/\1/p' | sort -u)
         for u in $current; do
             grep -qx "$u" "$desired" && continue
             i=0
             while [ "$i" -lt 20 ]; do
-                "$SBIN/$fw" -w -C OUTPUT -m owner --uid-owner "$u" -j REJECT 2>/dev/null || break
-                "$SBIN/$fw" -w -D OUTPUT -m owner --uid-owner "$u" -j REJECT >/dev/null 2>&1
+                "$SBIN/$fw" -w -C "$NETCHAIN" -m owner --uid-owner "$u" -j REJECT 2>/dev/null || break
+                "$SBIN/$fw" -w -D "$NETCHAIN" -m owner --uid-owner "$u" -j REJECT >/dev/null 2>&1
                 i=$((i + 1))
             done
-            log "reconcile: убрано stale-правило uid=$u ($fw)"
+            log "reconcile: убрано stale-правило uid=$u ($fw/$NETCHAIN)"
         done
     done
     rm -f "$desired" 2>/dev/null
@@ -297,26 +354,37 @@ mark_pending() {
 # Сканируем один раз: иначе после потери applied.tsv модуль примет собственные
 # отключения за «было до установки».
 remember_pre_disabled() {
-    if [ -f "$STATE/.pre_scanned" ]; then
-        # Список мог потеряться — восстанавливаем из снимка, сделанного при первом скане.
-        if [ ! -s "$STATE/pre_disabled.list" ] && [ -s "$STATE/pre_disabled.original.list" ]; then
-            cp "$STATE/pre_disabled.original.list" "$STATE/pre_disabled.list"
-        fi
-        return 0
+    seen="$STATE/pre_seen.list"
+    if [ -f "$STATE/.pre_scanned" ] && [ ! -f "$seen" ]; then
+        # Миграция: старый первичный скан уже охватил тогдашний конфиг.
+        while IFS='|' read -r pkg f n a s; do
+            case "$pkg" in ''|\#*) continue ;; esac
+            is_installed "$pkg" && echo "$pkg"
+        done < "$CONF" > "$seen"
+    fi
+    if [ -f "$STATE/.pre_scanned" ] && [ ! -s "$STATE/pre_disabled.list" ] && [ -s "$STATE/pre_disabled.original.list" ]; then
+        cp "$STATE/pre_disabled.original.list" "$STATE/pre_disabled.list"
     fi
     : >> "$STATE/pre_disabled.list"
+    : >> "$seen"
     while IFS='|' read -r pkg f n a s; do
         case "$pkg" in ''|\#*) continue ;; esac
-        has_applied "$pkg" freeze && continue
-        if is_installed "$pkg"; then
-            state=$("$SBIN/dumpsys" package "$pkg" 2>/dev/null < /dev/null | grep -m1 'User 0:' | sed -n 's/.*enabled=\([0-9]\).*/\1/p')
-            if [ "$state" = "3" ]; then
-                echo "$pkg" >> "$STATE/pre_disabled.list"
-                log "pre-disabled: $pkg уже был disabled (state=3)"
-            fi
+        grep -qx "$pkg" "$seen" 2>/dev/null && continue
+        if has_applied "$pkg" freeze || is_hidden "$pkg"; then
+            echo "$pkg" >> "$seen"
+            continue
         fi
+        # Отсутствующий пакет проверим снова, когда появится.
+        is_installed "$pkg" || continue
+        state=$("$SBIN/dumpsys" package "$pkg" 2>/dev/null < /dev/null | grep -m1 'User 0:' | sed -n 's/.*enabled=\([0-9]\).*/\1/p')
+        if [ "$state" = "3" ]; then
+            echo "$pkg" >> "$STATE/pre_disabled.list"
+            log "pre-disabled: $pkg уже был disabled (state=3)"
+        fi
+        echo "$pkg" >> "$seen"
     done < "$CONF"
     sort -u "$STATE/pre_disabled.list" -o "$STATE/pre_disabled.list" 2>/dev/null || true
+    sort -u "$seen" -o "$seen" 2>/dev/null || true
     cp "$STATE/pre_disabled.list" "$STATE/pre_disabled.original.list"
     date '+%s' > "$STATE/.pre_scanned"
 }
@@ -466,11 +534,12 @@ apply_network() {
         log "network SKIP $pkg uid mismatch"
         return 1
     fi
+    ensure_network_chains || { LAST_MSG="не удалось подготовить $NETCHAIN"; return 1; }
     for fw in iptables ip6tables; do
-        "$SBIN/$fw" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT 2>/dev/null \
-            || "$SBIN/$fw" -w -I OUTPUT 1 -m owner --uid-owner "$uid" -j REJECT 2>/dev/null
-        if ! "$SBIN/$fw" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT 2>/dev/null; then
-            LAST_MSG="не удалось поставить правило $fw для uid $uid"
+        "$SBIN/$fw" -w -C "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT 2>/dev/null \
+            || "$SBIN/$fw" -w -I "$NETCHAIN" 1 -m owner --uid-owner "$uid" -j REJECT 2>/dev/null
+        if ! "$SBIN/$fw" -w -C "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT 2>/dev/null; then
+            LAST_MSG="не удалось поставить правило $fw/$NETCHAIN для uid $uid"
             log "network FAIL $pkg uid=$uid fw=$fw"
             return 1
         fi
@@ -484,15 +553,20 @@ apply_network() {
 remove_network() {
     pkg="$1"
     uid=$(applied_detail "$pkg" network)
+    owned="$uid"
     [ -z "$uid" ] && uid=$(get_uid "$pkg")
     if [ -n "$uid" ]; then
         for fw in iptables ip6tables; do
             i=0
-            while [ "$i" -lt 12 ] && "$SBIN/$fw" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT 2>/dev/null; do
-                "$SBIN/$fw" -w -D OUTPUT -m owner --uid-owner "$uid" -j REJECT >/dev/null 2>&1
+            while [ "$i" -lt 12 ] && "$SBIN/$fw" -w -C "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT 2>/dev/null; do
+                "$SBIN/$fw" -w -D "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT >/dev/null 2>&1
                 i=$((i + 1))
             done
         done
+    fi
+    # До одноразовой миграции старое правило удаляем только по записи владения.
+    if [ -n "$owned" ] && [ ! -f "$STATE/.network_migrated" ]; then
+        delete_legacy_uid_rules "$owned"
     fi
     unrecord "$pkg" network
     LAST_MSG="разрешён доступ в сеть"
@@ -529,7 +603,7 @@ apply_appops() {
 
 remove_appops() {
     pkg="$1"
-    backup=$(applied_detail "$pkg" appops)
+    backup="${2:-$(applied_detail "$pkg" appops)}"
     if [ -n "$backup" ] && [ -f "$backup" ]; then
         while IFS='|' read -r op md; do
             [ -n "$op" ] && "$SBIN/appops" set "$pkg" "$op" "$md" >/dev/null 2>&1
@@ -566,10 +640,41 @@ selective_has_components() {
     awk -F'|' -v p="$1" '$1 == p && $3 != "" && $3 != "-" { found = 1 } END { exit found ? 0 : 1 }' "$SELECTIVE"
 }
 
-# Отключаем только перечисленные компоненты, оставляя приложение рабочим.
+selective_snap() {
+    echo "$STATE/components_$1.tsv"
+}
+
+# Сохраняем, что было disabled до модуля. Для старой установки, где selective
+# уже применён без снимка, используем health как признак владения изменением.
+snapshot_selective_one() {
+    pkg="$1"
+    snap=$(selective_snap "$pkg")
+    [ -f "$SELECTIVE" ] || return 0
+    [ -f "$snap" ] && return 0
+    legacy=0
+    grep -q "^$pkg|selective|" "$HEALTH" 2>/dev/null && legacy=1
+    dis=$(disabled_components "$pkg")
+    : > "$snap.tmp"
+    while IFS='|' read -r p keep comps; do
+        [ "$p" = "$pkg" ] || continue
+        for c in $(echo "$comps" | tr ',' ' '); do
+            [ "$c" = "-" ] && continue
+            was=0
+            if [ "$legacy" != "1" ]; then
+                short=${c#*/}
+                echo "$dis" | awk -v c="$short" '$0 == c { f = 1 } END { exit f ? 0 : 1 }' && was=1
+            fi
+            echo "$c|$was" >> "$snap.tmp"
+        done
+    done < "$SELECTIVE"
+    mv "$snap.tmp" "$snap"
+}
+
+# Отключаем только перечисленные компоненты и проверяем результат.
 apply_selective_one() {
     pkg="$1"
     [ -f "$SELECTIVE" ] || return 0
+    snapshot_selective_one "$pkg" || return 1
     while IFS='|' read -r p keep comps; do
         [ "$p" = "$pkg" ] || continue
         for c in $(echo "$comps" | tr ',' ' '); do
@@ -577,15 +682,36 @@ apply_selective_one() {
             "$SBIN/pm" disable --user 0 "$c" >/dev/null 2>&1 < /dev/null
         done
     done < "$SELECTIVE"
+    dis=$(disabled_components "$pkg")
+    failed=""
+    while IFS='|' read -r p keep comps; do
+        [ "$p" = "$pkg" ] || continue
+        for c in $(echo "$comps" | tr ',' ' '); do
+            [ "$c" = "-" ] && continue
+            short=${c#*/}
+            echo "$dis" | awk -v c="$short" '$0 == c { f = 1 } END { exit f ? 0 : 1 }' \
+                || failed="$failed $short"
+        done
+    done < "$SELECTIVE"
+    [ -z "$failed" ] && return 0
+    LAST_MSG="не отключены:$failed"
+    log "selective FAIL $pkg:$failed"
+    return 1
 }
 
 remove_selective_one() {
     pkg="$1"
     [ -f "$SELECTIVE" ] || return 0
+    snap=$(selective_snap "$pkg")
     while IFS='|' read -r p keep comps; do
         [ "$p" = "$pkg" ] || continue
         for c in $(echo "$comps" | tr ',' ' '); do
             [ "$c" = "-" ] && continue
+            if [ -f "$snap" ]; then
+                was=$(awk -F'|' -v x="$c" '$1 == x { print $2; exit }' "$snap")
+                # 1 — был disabled до нас; пусто — модуль его не трогал.
+                [ "$was" = "0" ] || continue
+            fi
             "$SBIN/pm" enable --user 0 "$c" >/dev/null 2>&1 < /dev/null
         done
     done < "$SELECTIVE"
@@ -655,14 +781,17 @@ init_selective_state() {
 # Применяем только пакеты из явного списка; остальные не трогаем.
 apply_selective_components() {
     [ -f "$SELSTATE" ] || return 0
+    failed=""
     while IFS= read -r pkg; do
         case "$pkg" in ''|\#*) continue ;; esac
         is_installed "$pkg" || continue
         # Если пакет заблокирован целиком — компоненты не трогаем.
         [ "$(conf_line "$pkg" | cut -d'|' -f2)" = "1" ] && continue
-        apply_selective_one "$pkg"
+        apply_selective_one "$pkg" || failed="$failed $pkg"
     done < "$SELSTATE"
-    log "selective components OFF"
+    SELECTIVE_FAILED="$failed"
+    log "selective components OFF${failed:+ failures:$failed}"
+    [ -z "$failed" ]
 }
 
 remove_selective_components() {
@@ -718,6 +847,7 @@ preset_apply() {
     name="$1"
     f="$PRESETS/$name.tsv"
     [ -f "$f" ] || { LAST_MSG="пресет не найден"; return 1; }
+    ensure_dirs
     lock_acquire || { LAST_MSG="занято другим действием"; return 1; }
     old_sel=$(cat "$SELSTATE" 2>/dev/null)
     upd=$(grep -E '^(com\.transsion\.systemupdate|com\.transsion\.plat\.appupdate)\|' "$CONF" 2>/dev/null)
@@ -732,9 +862,9 @@ preset_apply() {
     for p in $old_sel; do
         grep -qx "$p" "$SELSTATE" 2>/dev/null || remove_selective_one "$p"
     done
-    lock_release
-    apply_all
+    apply_all_body
     rc=$?
+    lock_release
     log "preset $name (apply rc=$rc)"
     return $rc
 }
@@ -773,7 +903,7 @@ apply_stub() {
 
 remove_stub() {
     pkg="$1"
-    paths=$(applied_detail "$pkg" stub)
+    paths="${2:-$(applied_detail "$pkg" stub)}"
     if [ -n "$paths" ] && [ -f "$paths" ]; then
         while IFS= read -r apk; do
             [ -z "$apk" ] && continue
@@ -853,8 +983,8 @@ delete_uid_rules() {
     for fw in iptables ip6tables; do
         i=0
         while [ "$i" -lt 20 ]; do
-            "$SBIN/$fw" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT 2>/dev/null || break
-            "$SBIN/$fw" -w -D OUTPUT -m owner --uid-owner "$uid" -j REJECT >/dev/null 2>&1
+            "$SBIN/$fw" -w -C "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT 2>/dev/null || break
+            "$SBIN/$fw" -w -D "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT >/dev/null 2>&1
             i=$((i + 1))
         done
     done
@@ -929,8 +1059,8 @@ health_check() {
                     uid=$(get_uid "$pkg")
                     if ! uid_unique_ok "$uid"; then
                         echo "$pkg|network|UNSUPPORTED|UID $uid общий/системный" >> "$lines"; uns=$((uns + 1))
-                    elif "$SBIN/iptables" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT 2>/dev/null \
-                        && "$SBIN/ip6tables" -w -C OUTPUT -m owner --uid-owner "$uid" -j REJECT 2>/dev/null; then
+                    elif "$SBIN/iptables" -w -C "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT 2>/dev/null \
+                        && "$SBIN/ip6tables" -w -C "$NETCHAIN" -m owner --uid-owner "$uid" -j REJECT 2>/dev/null; then
                         echo "$pkg|network|OK|uid=$uid" >> "$lines"; ok=$((ok + 1))
                     else
                         echo "$pkg|network|FAIL|uid=$uid правило отсутствует" >> "$lines"; bad=$((bad + 1))
@@ -1058,8 +1188,9 @@ monitor_run() {
     presence_check
     t0="$STATE/.mon-ipt0"; t1="$STATE/.mon-ipt1"
     b0="$STATE/.mon-bs0"; b1="$STATE/.mon-bs1"
+    ensure_network_chains
     snap_ipt() {
-        "$SBIN/iptables" -w -v -x -n -L OUTPUT 2>/dev/null \
+        "$SBIN/iptables" -w -v -x -n -L "$NETCHAIN" 2>/dev/null \
             | awk '/REJECT/ { u=""; for (i=1;i<=NF;i++) if ($i=="match") u=$(i+1); if (u!="") print u, $1, $2 }' \
             | sort -u
     }
@@ -1090,7 +1221,10 @@ monitor_run() {
             n1=$(awk -F, -v u="$uid" '$2==u && $4=="nt"{print $5+$6+$11}' "$b1")
             c0=$(awk -F, -v u="$uid" '$2==u && $4=="cpu"{print $5+$6}' "$b0")
             c1=$(awk -F, -v u="$uid" '$2==u && $4=="cpu"{print $5+$6}' "$b1")
-            echo "  $pkg — трафик $((n1-n0)) Б, CPU $((c1-c0)) мс"
+            traffic="счётчик сброшен/нет данных"; cpu="счётчик сброшен/нет данных"
+            case "$n0" in ''|*[!0-9]*) ;; *) case "$n1" in ''|*[!0-9]*) ;; *) [ "$n1" -ge "$n0" ] && traffic="$((n1-n0)) Б" ;; esac ;; esac
+            case "$c0" in ''|*[!0-9]*) ;; *) case "$c1" in ''|*[!0-9]*) ;; *) [ "$c1" -ge "$c0" ] && cpu="$((c1-c0)) мс" ;; esac ;; esac
+            echo "  $pkg — трафик $traffic, CPU $cpu"
         done < "$CONF"
         echo
         echo "Отклонённые попытки (iptables REJECT):"
@@ -1121,11 +1255,22 @@ monitor_run() {
 apply_all() {
     ensure_dirs
     lock_acquire || { LAST_MSG="занято другим действием"; log "apply_all: занято"; return 1; }
+    apply_all_body
+    rc=$?
+    lock_release
+    return $rc
+}
+
+# Вызывается с захваченным lock; preset_apply использует тот же проход.
+apply_all_body() {
     refresh_pkg_cache
     presence_check
-    # Дополняем список pre-disabled (только пакеты, которые модуль ещё не трогал).
     remember_pre_disabled
     init_selective_state
+    rm -f "$STATE/watchdog.reverted"
+    failed=""
+    ensure_network_chains || failed="$failed $NETCHAIN"
+    migrate_legacy_network_rules
     reconcile_network_rules
     log "apply_all start"
     while IFS='|' read -r pkg f n a s; do
@@ -1133,16 +1278,28 @@ apply_all() {
         for pair in "freeze:$f" "network:$n" "appops:$a" "stub:$s"; do
             patch=${pair%%:*}; val=${pair##*:}
             if [ "$val" = "1" ]; then
-                apply_patch "$pkg" "$patch"
+                if ! apply_patch "$pkg" "$patch"; then
+                    if ! is_installed "$pkg" && ! is_hidden "$pkg"; then
+                        : # MISSING отражается в health, это не сбой применения.
+                    elif [ "$patch" = "network" ] && ! uid_unique_ok "$(get_uid "$pkg")"; then
+                        : # Общий/системный UID — ожидаемое UNSUPPORTED.
+                    else
+                        failed="$failed $pkg|$patch"
+                    fi
+                fi
             else
                 remove_patch "$pkg" "$patch"
             fi
         done
     done < "$CONF"
-    apply_selective_components
+    apply_selective_components || failed="$failed selective$SELECTIVE_FAILED"
     reapply_all_appops
+    if [ -n "$failed" ]; then
+        LAST_MSG="ошибки применения:$failed"
+        log "apply_all done with failures:$failed"
+        return 1
+    fi
     log "apply_all done"
-    lock_release
     return 0
 }
 
@@ -1159,6 +1316,17 @@ revert_all() {
     : > "$APPLIED"
     save_applied
     remove_selective_components
+    # Fallback при потере applied.tsv: backup-файлы являются записями модуля.
+    for backup in "$STATE"/appops_*.txt; do
+        [ -f "$backup" ] || continue
+        pkg=${backup##*/appops_}; pkg=${pkg%.txt}
+        remove_appops "$pkg" "$backup" >/dev/null 2>&1
+    done
+    for paths in "$STATE"/stubs/*.paths; do
+        [ -f "$paths" ] || continue
+        pkg=${paths##*/}; pkg=${pkg%.paths}
+        remove_stub "$pkg" "$paths" >/dev/null 2>&1
+    done
     # Гарантируем снятие правил даже если applied.tsv потерян.
     while IFS='|' read -r pkg f n a s; do
         case "$pkg" in ''|\#*) continue ;; esac
@@ -1173,6 +1341,8 @@ revert_all() {
             remove_freeze "$pkg"
         fi
     done < "$CONF"
+    remove_network_chains
+    touch "$STATE/watchdog.reverted"
     log "revert_all done"
     lock_release
     return 0
