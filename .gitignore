@@ -1,0 +1,11 @@
+# Состояние модуля и логи — не для репозитория
+state/
+module.log*
+*.log
+
+# Временные и системные файлы
+*.tmp
+*.bak
+.DS_Store
+__pycache__/
+node_modules/

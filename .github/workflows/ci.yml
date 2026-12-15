@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Shell syntax
+        run: |
+          set -e
+          for f in $(find module -name '*.sh' -type f); do sh -n "$f"; done
+          sh -n build-vendorguard.sh
+
+      - name: Archive hygiene
+        run: |
+          set -e
+          zip=releases/VendorGuard-v4.1.zip
+          unzip -l "$zip" | grep -q 'state/' && { echo "ERROR: state/ inside archive"; exit 1; } || true
+          unzip -l "$zip" | grep -q 'module.log' && { echo "ERROR: module.log inside archive"; exit 1; } || true
+          unzip -l "$zip" | grep -q 'module.prop' || { echo "ERROR: module.prop missing"; exit 1; }
+
+      - name: Checksum
+        run: sha256sum -c SHA256SUMS
