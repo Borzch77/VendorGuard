@@ -1,4 +1,4 @@
-# Vendor Guard v3.0 — технические требования и описание работы
+# Vendor Guard v4.2.1 — технические требования и описание работы
 
 Модуль KernelSU/Magisk для Infinix X6710 (XOS/Android 13+). Блокирует вендорскую
 телеметрию, облачные и «сервисные» компоненты, не затрагивая системные и
@@ -139,7 +139,10 @@ com.transsion.smartpanel|1|1|1|0
 правила iptables и force-stop не переживают перезагрузку.
 
 **Network — «Без интернета»**
-Правило `iptables/ip6tables -I OUTPUT 1 -m owner --uid-owner <uid> -j REJECT`.
+Правило `iptables/ip6tables -I VG_OUTPUT 1 -m owner --uid-owner <uid> -j REJECT`.
+Модуль использует собственную цепочку `VG_OUTPUT` и один переход из `OUTPUT`,
+поэтому reconcile и откат не удаляют правила других firewall/модулей. Правила
+старых версий из `OUTPUT` удаляются только для UID, записанных в `applied`.
 Перед применением UID-guard:
 - UID существует;
 - `uid >= 10000`;
@@ -192,8 +195,8 @@ fail). Результат пишется в `health.tsv`; периодическ
 Это касается `systemupdate` и `plat.appupdate`.
 
 Переключатель «Блокировать обновления» (по умолчанию **выключен**):
-включает freeze+network+appops для OTA-пакетов; выключение снимает патчи, но
-не включает пакеты, бывшие pre-disabled.
+включает freeze+network+appops для OTA-пакетов; явное выключение снимает патчи
+и включает апдейтеры, удаляя их из списка pre-disabled.
 
 ### 2.8 WebUI
 
@@ -245,16 +248,14 @@ CPU и глобальные DNS. Маркер `monitor.running` старше 120
 - AppOps восстанавливаются из бэкапа; pre-disabled пакеты остаются отключёнными;
   правила iptables удаляются, включая stale-правила по текущему конфигу.
 
-### 2.11 Текущее состояние v3.0 (пример)
+### 2.11 Формат диагностики
 
 ```
-META|...|PARTIAL|ok=<n>|unsupported=<n>|fail=<n>|missing=<n>
+META|<время>|PARTIAL|ok=<n>|unsupported=<n>|fail=<n>|missing=<n>
 ```
 
-- 46 патчей подтверждены, 8 network-патчей ограничены (UID 1000), ошибок нет,
-  отсутствующих пакетов нет.
-- ConnectX: `enabled=3`, процесс 0 (freeze + force-stop).
-- OTA-пакеты остаются pre-disabled; переключатель обновлений выключен.
+Количество `ok` и `unsupported` зависит от пресета. Общий UID 1000 означает
+системное ограничение network, а не ошибку; `fail` и `missing` должны быть 0.
 
 ---
 
@@ -270,3 +271,4 @@ META|...|PARTIAL|ok=<n>|unsupported=<n>|fail=<n>|missing=<n>
 8. Полный откат при выключении, удалении и через watchdog.
 9. Сохранение pre-disabled пакетов и исходных AppOps.
 10. WebUI на русском с пояснениями вместо технического жаргона.
+
