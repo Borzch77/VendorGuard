@@ -1,6 +1,6 @@
 id=vendorguard
 name=Vendor Guard
-version=v4.2.1
-versionCode=412
+version=v5.0.0
+versionCode=500
 author=OpenCode
-description=Блокировка телеметрии/облака/безопасности вендора. UID-guard, проверка наличия пакетов, health-check после загрузки, ручной монитор, UI-настройка обновлений. WebUI в Manager.
+description=Блокировка телеметрии/облака/безопасности и bloat-компонентов вендора. UID-guard, проверка наличия пакетов, health-check после загрузки, ручной монитор, UI-настройка обновлений. WebUI в Manager.

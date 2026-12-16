@@ -27,5 +27,20 @@ com.transsion.trancare|1|0|0|0
 com.transsion.tranengine|1|0|0|0
 com.transsion.kolun.aiservice|1|1|1|0
 com.transsion.uxdetector|1|0|0|0
+# --- Bloat (ads/analytics) ---
+com.rlk.weathers|1|1|1|0
+com.transsion.carlcare|1|1|1|0
+com.transsion.hamal|1|0|1|0
+# --- Bloat (recommendations/news) ---
+com.transsion.kolun.assistant|1|1|1|0
+com.transsion.magazineservice.xos|1|1|1|0
+com.trassion.infinix.xclub|1|1|1|0
+# --- Bloat (themes/duplicate-function/engineering) ---
+com.transsion.aisettings|1|1|1|0
+com.transsion.agingfunction|1|0|1|0
+com.transsion.livewallpaper.magictouch|1|0|1|0
+com.transsion.magicfont|1|1|1|0
+com.transsion.magicshow|1|1|1|0
+com.transsion.manualguide|1|1|1|0
 com.transsion.plat.appupdate|0|0|0|0
 com.transsion.systemupdate|0|0|0|0

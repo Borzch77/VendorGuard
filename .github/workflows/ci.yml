@@ -19,7 +19,7 @@ jobs:
       - name: Archive hygiene
         run: |
           set -e
-          zip=releases/VendorGuard-v4.2.1.zip
+          zip=releases/VendorGuard-v5.0.0.zip
           unzip -l "$zip" | grep -q 'state/' && { echo "ERROR: state/ inside archive"; exit 1; } || true
           unzip -l "$zip" | grep -q 'module.log' && { echo "ERROR: module.log inside archive"; exit 1; } || true
           unzip -l "$zip" | grep -q 'module.prop' || { echo "ERROR: module.prop missing"; exit 1; }
@@ -29,8 +29,8 @@ jobs:
               exit 1
             fi
           done
-          unzip -p "$zip" module.prop | grep -qx 'version=v4.2.1' || { echo "ERROR: version=v4.2.1 missing in module.prop"; exit 1; }
-          unzip -p "$zip" module.prop | grep -qx 'versionCode=412' || { echo "ERROR: versionCode=412 missing in module.prop"; exit 1; }
+          unzip -p "$zip" module.prop | grep -qx 'version=v5.0.0' || { echo "ERROR: version=v5.0.0 missing in module.prop"; exit 1; }
+          unzip -p "$zip" module.prop | grep -qx 'versionCode=500' || { echo "ERROR: versionCode=500 missing in module.prop"; exit 1; }
 
       - name: Checksum
         run: sha256sum -c SHA256SUMS

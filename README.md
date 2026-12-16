@@ -1,30 +1,44 @@
-# Vendor Guard v4.2.1
+# Vendor Guard v5.0.0
 
-KernelSU-модуль для Infinix X6710: блокирует вендорскую телеметрию, облако и
-«безопасность», не ломая полезные функции (поворот экрана, экономию энергии,
-Smart Panel, жесты, трансляцию, Palm Store). Управление — WebUI в KernelSU
-Manager; сторонние приложения не затрагиваются.
+KernelSU-модуль для Infinix X6710: блокирует вендорскую телеметрию, облако,
+«безопасность» и bloat-компоненты Infinix/Transsion, не ломая полезные функции
+(поворот экрана, экономию энергии, Smart Panel, жесты, трансляцию, Palm Store).
+Управление — WebUI в KernelSU Manager; сторонние приложения не затрагиваются.
 
-Текущий релиз: **v4.2.1 (versionCode 412)**. Готовый zip —
-[`releases/VendorGuard-v4.2.1.zip`](releases/VendorGuard-v4.2.1.zip),
-SHA256 `15a9e4469eea5fbf449ff156d3a8b915601b35f69071193008c76b396e3955b0`
+Текущий релиз: **v5.0.0 (versionCode 500)**. Готовый zip —
+[`releases/VendorGuard-v5.0.0.zip`](releases/VendorGuard-v5.0.0.zip),
+SHA256 `d70a2bee56fe25eaaa6d016a85459bcaa2cbfc88cfd960215fa10c9fd7896d9e`
 (см. `SHA256SUMS`).
 
-## Новое в v4.2.1
+## Новое в v5.0.0
 
-- **Собственная сетевая цепочка `VG_OUTPUT`**: правила IPv4/IPv6 модуля
-  изолированы от остального firewall; очистка устаревших правил не затрагивает
-  чужие записи. Старые правила модуля аккуратно переносятся из `OUTPUT`.
-- **Надёжные selective и rollback**: снимки компонентов сохраняют исходно
-  отключённые записи, блокировки не дают операциям пересекаться, а watchdog
-  выполняет полный откат даже при потере `applied.tsv`.
-- **Исправленный WebUI Phone Master**: корректно показываются активный точечный
-  профиль, состояние компонентов и ошибки операций; уточнены подсказки пресетов.
+- **Расширенный блоклист вендорского bloat-софта Infinix/Transsion** — добавлены
+  12 пакетов:
+  - реклама/аналитика: `com.rlk.weathers`, `com.transsion.carlcare`,
+    `com.transsion.hamal`;
+  - рекомендации/новости: `com.transsion.kolun.assistant`,
+    `com.transsion.magazineservice.xos`, `com.trassion.infinix.xclub`;
+  - темы/дублирующие/инженерные: `com.transsion.agingfunction`,
+    `com.transsion.aisettings`, `com.transsion.livewallpaper.magictouch`,
+    `com.transsion.magicfont`, `com.transsion.magicshow`,
+    `com.transsion.manualguide`.
+- Для добавленных пакетов включены `freeze + appops`; для уникальных UID также
+  `network`. Пакеты с общим UID 1000 получают `freeze + appops` без `network`.
+- В `config.tsv` и `presets/*.tsv` добавлены секции-комментарии по категориям;
+  при применении пресета комментарии сохраняются.
+- В `module.log` добавлено логирование пропусков выключенных патчей:
+  `skip <pkg> <patch> (0 в config)`.
+- Линейка **v4** (v4.2.1) остаётся без этих дополнительных компонентов;
+  **v5.0.0** — версия с расширенным блоклистом.
+- Метод блокировки и защита критических пакетов не менялись: SMS, FM-радио,
+  игровой центр, здоровье, OTA и апдейтер не добавлены в блоклист.
+- При обновлении с v4 активный конфиг сохраняется; чтобы применить новый
+  блоклист, выберите пресет в WebUI.
 
 ## Установка
 
 1. Установить KernelSU и открыть KernelSU Manager.
-2. Добавить модуль из `releases/VendorGuard-v4.2.1.zip` (или скопировать zip на
+2. Добавить модуль из `releases/VendorGuard-v5.0.0.zip` (или скопировать zip на
    устройство и выбрать «Install from storage»).
 3. Перезагрузить устройство.
 4. Открыть WebUI модуля в KernelSU Manager и выбрать пресет.

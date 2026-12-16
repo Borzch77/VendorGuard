@@ -853,6 +853,7 @@ preset_apply() {
     upd=$(grep -E '^(com\.transsion\.systemupdate|com\.transsion\.plat\.appupdate)\|' "$CONF" 2>/dev/null)
     {
         echo "#pkg|freeze|network|appops|stub"
+        grep '^#' "$f" || true
         grep -v '^#' "$f"
         [ -n "$upd" ] && printf '%s\n' "$upd"
     } > "$CONF.tmp"
@@ -1289,6 +1290,7 @@ apply_all_body() {
                 fi
             else
                 remove_patch "$pkg" "$patch"
+                log "skip $pkg $patch (0 в config)"
             fi
         done
     done < "$CONF"
