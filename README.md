@@ -140,7 +140,7 @@ META|<время>|<OK или PARTIAL>|ok=<n>|unsupported=<n>|fail=0|missing=0
 | --- | --- | --- | --- |
 | `module.prop` → `id` | имя модуля и его папка | `vendorguard` | не менять |
 | `module.prop` → `version`, `versionCode` | версия для Manager | `v5.0.0`, `500` | — |
-| `module.prop` → `author`, `description` | автор и подпись в Manager | `OpenCode`, текст о блокировке | — |
+| `module.prop` → `author`, `description` | автор и подпись в Manager | `Borzch77`, текст о блокировке | — |
 | `config.tsv` → `pkg` | имя пакета, одна строка — один пакет | 41 строка | `com.transsion.smartpanel` |
 | `config.tsv` → `freeze` («Отключить») | `pm disable-user` + `am force-stop`; упорный процесс скрывается для пользователя 0 | по пресету | `1` |
 | `config.tsv` → `network` («Без интернета») | запрет соединений по UID в цепочке `VG_OUTPUT`; только личный UID ≥ 10000 | по пресету | `1` |
@@ -173,7 +173,7 @@ META|<время>|<OK или PARTIAL>|ok=<n>|unsupported=<n>|fail=0|missing=0
 ## Контакты и лицензия
 
 - Ошибки и вопросы: GitHub Issues — https://github.com/Borzch77/VendorGuard/issues
-- Автор в `module.prop`: OpenCode
+- Автор в `module.prop`: Borzch77
 - Лицензия: Apache License 2.0 (файл [`LICENSE`](LICENSE))
 - Техническое описание: [`docs/TECHNICAL_SPEC.md`](docs/TECHNICAL_SPEC.md) (число
   пакетов в нём устарело: указано 29 вместо 41)
